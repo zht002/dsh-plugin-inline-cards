@@ -1,8 +1,8 @@
 {
   "name": "dsh-plugin-inline-cards",
-  "version": "0.2.1",
+  "version": "0.3.0-preview.2",
   "private": true,
-  "description": "Markdown fence renderer for DSH: interactive cards, charts, flowcharts, trees, timelines, callouts",
+  "description": "Markdown fence UI for DeepSeek Harness: forms, media, charts, diagrams and developer tools",
   "type": "module",
   "main": "index.js",
   "files": [
@@ -13,7 +13,10 @@
     "LICENSE",
     "docs",
     "CONTRIBUTING.md",
-    "tests"
+    "src",
+    "scripts",
+    "tests",
+    "package-lock.json"
   ],
   "exports": {
     ".": "./index.js",
@@ -38,7 +41,9 @@
     "test": "node tests/run-all.cjs",
     "build": "node scripts/build.js",
     "build:check": "node scripts/build.js --check",
-    "test:host": "node scripts/host-test.mjs"
+    "test:host": "node scripts/host-test.mjs",
+    "package": "node scripts/package.js",
+    "measure": "node scripts/measure.mjs"
   },
   "license": "MIT",
   "repository": {
@@ -59,6 +64,7 @@
   },
   "devDependencies": {
     "esbuild": "0.27.0",
+    "js-tiktoken": "1.0.21",
     "playwright-core": "1.56.1",
     "yaml": "2.9.1"
   }
