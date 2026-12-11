@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-inline-cards",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Markdown fence renderer for DSH: interactive cards, charts, flowcharts, trees, timelines, callouts",
   "type": "module",
@@ -11,6 +11,8 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
+    "docs",
+    "CONTRIBUTING.md",
     "tests"
   ],
   "exports": {
