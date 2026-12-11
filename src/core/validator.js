@@ -1,10 +1,11 @@
+export const additionalFields = ['checkbox','switch','select','dropdown','date','number','textarea','button'];
 import { expandAliases } from './parser.js';
 import { LIMITS, isRecord, isSafeKey } from './security.js';
 
-export const widgetTypes = new Set(['radio', 'multi', 'slider', 'text', 'metric', 'progress', 'badge']);
-const cardFields = ['title', 'subtitle', 'steps', 'widgets'];
+export const widgetTypes = new Set(['radio', 'multi', 'slider', 'text', 'metric', 'progress', 'badge', ...additionalFields]);
+const cardFields = ['title', 'subtitle', 'steps', 'widgets', 'theme'];
 const stepFields = ['title', 'text', 'widgets'];
-const widgetFields = ['type','id','label','options','unit','digits','bind','placeholder','max','min','step','value','columns','rows','multiline','inputType','text','sensitive'];
+const widgetFields = ['type','id','label','options','unit','digits','bind','placeholder','max','min','step','value','columns','rows','multiline','inputType','text','sensitive','required'];
 const pick = (obj, fields) => Object.fromEntries(fields.filter(key => Object.hasOwn(obj, key)).map(key => [key, obj[key]]));
 const text = (value, field) => {
   if (value != null && typeof value !== 'string') throw Error(field + ' 必须是文本');
@@ -25,6 +26,12 @@ function widgets(value) {
       const scalar = v => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
       if (!scalar(option) && (!isRecord(option) || !scalar(option.value ?? option.label) || (option.label !== undefined && !scalar(option.label)))) throw Error('选项格式无效');
     }
+    if (['checkbox','switch'].includes(item.type) && item.value !== undefined && typeof item.value !== 'boolean') throw Error('开关默认值必须是布尔值');
+    if (item.type === 'button' && item.value !== undefined) throw Error('本地重置按钮不接受 value');
+    if (['number','slider'].includes(item.type)) for(const key of ['min','max','step','value']) {
+      if (item[key] !== undefined && !Number.isFinite(item[key])) throw Error('数值控件参数必须是有限数值');
+    }
+    if (item.type === 'number' && (item.min ?? -Infinity) > (item.max ?? Infinity)) throw Error('数值范围无效');
     if (item.type === 'slider' && ((item.step ?? 1) <= 0 || (item.min ?? 0) > (item.max ?? 100))) throw Error('滑块范围无效');
     return item;
   });

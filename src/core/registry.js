@@ -4,6 +4,8 @@ import { FlowDiagram, MermaidDiagram } from '../components/diagrams/flow.js';
 import { TreeView } from '../components/diagrams/tree.js';
 import { DataTable } from '../components/display/table.js';
 import { TabsView, Timeline, Callout } from '../components/display/text.js';
+import { Layout, layoutNames } from '../components/layout/index.js';
+import { Structured, Media } from '../components/display/structured.js';
 import { LIMITS } from './security.js';
 import { parseJsonObject } from './parser.js';
 
@@ -38,3 +40,8 @@ registerFence('tree', TreeView);
 registerFence('tabs', TabsView);
 registerFence('timeline', Timeline);
 for (const name of ['callout', 'note', 'warn']) registerFence(name, Callout);
+
+registerFence('form', InlineCard, json);
+for (const name of layoutNames) registerFence(name,Layout,json);
+for (const name of ['metric','metrics','progress','status','key-value']) registerFence(name,Structured,json);
+for (const name of ['media','image','video','audio']) registerFence(name,Media,json);

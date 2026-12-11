@@ -50,8 +50,8 @@ __export(client_exports, {
 });
 module.exports = __toCommonJS(client_exports);
 
-// src/components/input/card.js
-var import_react3 = __toESM(require("react"), 1);
+// src/components/input/fields.js
+var import_react = __toESM(require("react"), 1);
 
 // src/themes/tokens.js
 var S = {
@@ -96,15 +96,123 @@ var S = {
   tlDot: { position: "absolute", left: "-21px", top: "4px", width: "9px", height: "9px", borderRadius: "50%" }
 };
 
+// src/components/input/fields.js
+var h = import_react.default.createElement;
+var missing = (value) => value === void 0 || value === null || value === "" || value === false || Array.isArray(value) && value.length === 0;
+function fieldError(widget, value) {
+  if (missing(value)) return widget.required ? "\u8BF7\u586B\u5199 " + (widget.label ?? widget.id ?? "\u5FC5\u586B\u9879") : "";
+  if (widget.type === "number" || widget.type === "slider") {
+    if (!Number.isFinite(value)) return "\u8BF7\u8F93\u5165\u6709\u9650\u6570\u503C";
+    if (value < (widget.min ?? -Infinity) || value > (widget.max ?? Infinity)) return "\u6570\u503C\u8D85\u51FA\u8303\u56F4";
+  }
+  if (widget.type === "date" && (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < (widget.min ?? "") || value > (widget.max ?? "\uFFFF"))) return "\u65E5\u671F\u65E0\u6548\u6216\u8D85\u51FA\u8303\u56F4";
+  return "";
+}
+function nativeField(widget, key, value, update, reset) {
+  const label2 = widget.label ?? widget.id ?? key;
+  const common = {
+    key,
+    "aria-label": label2,
+    "aria-required": widget.required === true,
+    style: S.input,
+    placeholder: widget.placeholder
+  };
+  switch (widget.type) {
+    case "button":
+      return h("button", { key, type: "button", style: S.btn, onClick: reset }, label2);
+    case "checkbox":
+    case "switch":
+      return h("input", {
+        ...common,
+        style: void 0,
+        type: "checkbox",
+        role: widget.type === "switch" ? "switch" : void 0,
+        checked: value === true,
+        onChange: (event) => update(event.target.checked)
+      });
+    case "select":
+    case "dropdown": {
+      const options = widget.options ?? [];
+      const scalar = (option) => option && typeof option === "object" ? option.value ?? option.label : option;
+      const selected = options.findIndex((option) => scalar(option) === value);
+      return h("select", { ...common, value: selected < 0 ? "" : String(selected), onChange: (event) => {
+        update(event.target.value === "" ? "" : scalar(options[Number(event.target.value)]));
+      } }, h("option", { value: "" }, "\u8BF7\u9009\u62E9"), ...options.map((option, i) => h(
+        "option",
+        { key: i, value: i },
+        String(option && typeof option === "object" ? option.label ?? option.value : option)
+      )));
+    }
+    case "textarea":
+      return h("textarea", { ...common, rows: 3, maxLength: 4096, value: value ?? "", onChange: (event) => update(event.target.value) });
+    default:
+      return h("input", {
+        ...common,
+        type: widget.type,
+        value: value ?? "",
+        min: widget.min,
+        max: widget.max,
+        step: widget.step ?? "any",
+        onChange: (event) => update(widget.type === "number" && event.target.value !== "" ? event.target.valueAsNumber : event.target.value)
+      });
+  }
+}
+
+// src/themes/light.js
+var light = Object.freeze({
+  background: "#ffffff",
+  text: "#223047",
+  border: "#ced7e3",
+  accent: "#185aac",
+  success: "#087650",
+  warning: "#935700",
+  error: "#ac253e"
+});
+
+// src/themes/dark.js
+var dark = Object.freeze({
+  background: "#171e2a",
+  text: "#e8eef7",
+  border: "#445369",
+  accent: "#89b9ff",
+  success: "#72d9a8",
+  warning: "#f8c978",
+  error: "#ffa2a9"
+});
+
+// src/themes/theme.js
+function themeStyle(mode = "auto") {
+  const selected = mode === "light" ? light : mode === "dark" ? dark : null;
+  const inherit = {
+    background: "transparent",
+    text: "inherit",
+    border: "color-mix(in srgb,currentColor 24%,transparent)",
+    accent: "var(--dsw-alias-color-text-brand, light-dark(#185aac,#89b9ff))",
+    success: "light-dark(#087650,#72d9a8)",
+    warning: "light-dark(#935700,#f8c978)",
+    error: "light-dark(#ac253e,#ffa2a9)"
+  };
+  return {
+    ...selected ? { colorScheme: mode, background: selected.background, color: selected.text } : {},
+    ...Object.fromEntries(Object.entries(selected ?? inherit).map(([key, val]) => ["--ic-" + key, val])),
+    "--ic-font": "inherit",
+    "--ic-radius": "8px",
+    "--ic-gap": "12px"
+  };
+}
+
+// src/components/input/card.js
+var import_react4 = __toESM(require("react"), 1);
+
 // src/core/error.js
-var import_react = __toESM(require("react"), 1);
+var import_react2 = __toESM(require("react"), 1);
 function errBox(head, body) {
-  return import_react.default.createElement("div", { style: S.err }, [
-    import_react.default.createElement("div", { key: "h", style: { fontWeight: 600, marginBottom: "4px" } }, head),
-    import_react.default.createElement("div", { key: "b", style: { opacity: 0.75 } }, body)
+  return import_react2.default.createElement("div", { style: S.err }, [
+    import_react2.default.createElement("div", { key: "h", style: { fontWeight: 600, marginBottom: "4px" } }, head),
+    import_react2.default.createElement("div", { key: "b", style: { opacity: 0.75 } }, body)
   ]);
 }
-var FenceBoundary = class extends import_react.default.Component {
+var FenceBoundary = class extends import_react2.default.Component {
   constructor(props) {
     super(props);
     this.state = { failed: false, msg: "" };
@@ -149,6 +257,12 @@ function safeData(value) {
     }
   }
   return value;
+}
+function safeUrl(input) {
+  if (typeof input !== "string" || input.length > 2048 || /[\u0000-\u0020\u007f]/u.test(input)) throw Error("\u7F51\u5740\u683C\u5F0F\u65E0\u6548");
+  const url = new URL(input);
+  if (url.protocol !== "https:" || url.username || url.password) throw Error("\u4EC5\u652F\u6301\u65E0\u51ED\u636E HTTPS \u5730\u5740");
+  return url.href;
 }
 
 // src/core/parser.js
@@ -196,10 +310,11 @@ function parseCard(code) {
 }
 
 // src/core/validator.js
-var widgetTypes = /* @__PURE__ */ new Set(["radio", "multi", "slider", "text", "metric", "progress", "badge"]);
-var cardFields = ["title", "subtitle", "steps", "widgets"];
+var additionalFields = ["checkbox", "switch", "select", "dropdown", "date", "number", "textarea", "button"];
+var widgetTypes = /* @__PURE__ */ new Set(["radio", "multi", "slider", "text", "metric", "progress", "badge", ...additionalFields]);
+var cardFields = ["title", "subtitle", "steps", "widgets", "theme"];
 var stepFields = ["title", "text", "widgets"];
-var widgetFields = ["type", "id", "label", "options", "unit", "digits", "bind", "placeholder", "max", "min", "step", "value", "columns", "rows", "multiline", "inputType", "text", "sensitive"];
+var widgetFields = ["type", "id", "label", "options", "unit", "digits", "bind", "placeholder", "max", "min", "step", "value", "columns", "rows", "multiline", "inputType", "text", "sensitive", "required"];
 var pick = (obj, fields) => Object.fromEntries(fields.filter((key) => Object.hasOwn(obj, key)).map((key) => [key, obj[key]]));
 var text = (value, field) => {
   if (value != null && typeof value !== "string") throw Error(field + " \u5FC5\u987B\u662F\u6587\u672C");
@@ -219,6 +334,12 @@ function widgets(value) {
       const scalar = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
       if (!scalar(option) && (!isRecord(option) || !scalar(option.value ?? option.label) || option.label !== void 0 && !scalar(option.label))) throw Error("\u9009\u9879\u683C\u5F0F\u65E0\u6548");
     }
+    if (["checkbox", "switch"].includes(item.type) && item.value !== void 0 && typeof item.value !== "boolean") throw Error("\u5F00\u5173\u9ED8\u8BA4\u503C\u5FC5\u987B\u662F\u5E03\u5C14\u503C");
+    if (item.type === "button" && item.value !== void 0) throw Error("\u672C\u5730\u91CD\u7F6E\u6309\u94AE\u4E0D\u63A5\u53D7 value");
+    if (["number", "slider"].includes(item.type)) for (const key of ["min", "max", "step", "value"]) {
+      if (item[key] !== void 0 && !Number.isFinite(item[key])) throw Error("\u6570\u503C\u63A7\u4EF6\u53C2\u6570\u5FC5\u987B\u662F\u6709\u9650\u6570\u503C");
+    }
+    if (item.type === "number" && (item.min ?? -Infinity) > (item.max ?? Infinity)) throw Error("\u6570\u503C\u8303\u56F4\u65E0\u6548");
     if (item.type === "slider" && ((item.step ?? 1) <= 0 || (item.min ?? 0) > (item.max ?? 100))) throw Error("\u6ED1\u5757\u8303\u56F4\u65E0\u6548");
     return item;
   });
@@ -344,7 +465,7 @@ function evalExpr(v, values, depth) {
 }
 
 // src/components/display/text.js
-var import_react2 = __toESM(require("react"), 1);
+var import_react3 = __toESM(require("react"), 1);
 function parseTabs(text2) {
   var tabs = [];
   var cur = null;
@@ -365,26 +486,26 @@ function renderLines(text2) {
   raw.forEach(function(line, i) {
     var trimmed = line.replace(/\s+$/, "");
     if (!trimmed.trim()) {
-      out.push(import_react2.default.createElement("div", { key: "sp" + i, style: { height: "0.45em" } }));
+      out.push(import_react3.default.createElement("div", { key: "sp" + i, style: { height: "0.45em" } }));
       return;
     }
     var m = trimmed.match(/^(\s*)[-*•·]\s+(.*)$/);
     if (m) {
       var depth = Math.floor(m[1].replace(/\t/g, "  ").length / 2);
-      out.push(import_react2.default.createElement("div", { key: "li" + i, style: { display: "flex", gap: "0.55em", alignItems: "baseline", paddingLeft: depth * 1.1 + "em" } }, [
-        import_react2.default.createElement("span", { key: "d", style: { opacity: 0.5, flex: "none" } }, "\u2022"),
-        import_react2.default.createElement("span", { key: "t", style: { whiteSpace: "pre-wrap", flex: "1" } }, m[2])
+      out.push(import_react3.default.createElement("div", { key: "li" + i, style: { display: "flex", gap: "0.55em", alignItems: "baseline", paddingLeft: depth * 1.1 + "em" } }, [
+        import_react3.default.createElement("span", { key: "d", style: { opacity: 0.5, flex: "none" } }, "\u2022"),
+        import_react3.default.createElement("span", { key: "t", style: { whiteSpace: "pre-wrap", flex: "1" } }, m[2])
       ]));
       return;
     }
-    out.push(import_react2.default.createElement("div", { key: "ln" + i, style: { whiteSpace: "pre-wrap" } }, trimmed));
+    out.push(import_react3.default.createElement("div", { key: "ln" + i, style: { whiteSpace: "pre-wrap" } }, trimmed));
   });
   return out;
 }
 function TabsView(props) {
   var tabs = parseTabs(props && typeof props.code === "string" ? props.code : "");
   if (!tabs) return errBox("tabs \u9700\u8981\u5206\u6BB5", "\u6BCF\u6BB5\u7528 == \u6807\u9898 \u5F00\u5934");
-  var idxPair = import_react2.default.useState(0);
+  var idxPair = import_react3.default.useState(0);
   var idx = Math.min(idxPair[0], tabs.length - 1);
   var setIdx = idxPair[1];
   function onKeyDown(e) {
@@ -402,9 +523,9 @@ function TabsView(props) {
       setIdx(tabs.length - 1);
     }
   }
-  return import_react2.default.createElement("div", { style: S.wrap }, [
-    import_react2.default.createElement("div", { key: "h", style: S.tabsHead, role: "tablist", onKeyDown }, tabs.map(function(t, i) {
-      return import_react2.default.createElement("button", {
+  return import_react3.default.createElement("div", { style: S.wrap }, [
+    import_react3.default.createElement("div", { key: "h", style: S.tabsHead, role: "tablist", onKeyDown }, tabs.map(function(t, i) {
+      return import_react3.default.createElement("button", {
         key: "t" + i,
         type: "button",
         role: "tab",
@@ -416,7 +537,7 @@ function TabsView(props) {
         }
       }, t.title);
     })),
-    import_react2.default.createElement("div", {
+    import_react3.default.createElement("div", {
       key: "b",
       role: "tabpanel",
       "aria-label": tabs[idx].title,
@@ -449,13 +570,13 @@ function Timeline(props) {
     if (s === "err" || s === "fail" || s === "error") return "rgba(214,83,79,.95)";
     return "rgba(76,141,255,.95)";
   }
-  return import_react2.default.createElement("div", { style: S.tl }, items.map(function(it, i) {
-    return import_react2.default.createElement("div", { key: "i" + i, style: S.tlItem }, [
-      import_react2.default.createElement("span", { key: "d", style: Object.assign({}, S.tlDot, { background: dot(it.status) }) }),
-      import_react2.default.createElement("div", { key: "h", style: { display: "flex", gap: "8px", alignItems: "baseline", flexWrap: "wrap" } }, [
-        it.time ? import_react2.default.createElement("span", { key: "t", style: { fontSize: "0.86em", opacity: 0.6, fontVariantNumeric: "tabular-nums" } }, it.time) : null,
-        import_react2.default.createElement("span", { key: "ti", style: { fontWeight: 600, fontSize: "1em" } }, it.title),
-        it.status ? import_react2.default.createElement("span", { key: "s", style: { fontSize: "0.8em", opacity: 0.65, border: "1px solid rgba(127,127,127,.4)", borderRadius: "999px", padding: "0 6px" } }, it.status) : null
+  return import_react3.default.createElement("div", { style: S.tl }, items.map(function(it, i) {
+    return import_react3.default.createElement("div", { key: "i" + i, style: S.tlItem }, [
+      import_react3.default.createElement("span", { key: "d", style: Object.assign({}, S.tlDot, { background: dot(it.status) }) }),
+      import_react3.default.createElement("div", { key: "h", style: { display: "flex", gap: "8px", alignItems: "baseline", flexWrap: "wrap" } }, [
+        it.time ? import_react3.default.createElement("span", { key: "t", style: { fontSize: "0.86em", opacity: 0.6, fontVariantNumeric: "tabular-nums" } }, it.time) : null,
+        import_react3.default.createElement("span", { key: "ti", style: { fontWeight: 600, fontSize: "1em" } }, it.title),
+        it.status ? import_react3.default.createElement("span", { key: "s", style: { fontSize: "0.8em", opacity: 0.65, border: "1px solid rgba(127,127,127,.4)", borderRadius: "999px", padding: "0 6px" } }, it.status) : null
       ])
     ]);
   }));
@@ -477,9 +598,9 @@ function Callout(props) {
   var bodyLines = m ? lines.slice(1) : lines;
   if (m && !title && bodyLines.length && !bodyLines[0].trim()) bodyLines = bodyLines.slice(1);
   var conf = CALLOUT[kind] || CALLOUT.note;
-  return import_react2.default.createElement("div", { style: Object.assign({}, S.callout, { borderLeftColor: conf.c, background: conf.bg }) }, [
-    import_react2.default.createElement("div", { key: "h", style: Object.assign({}, S.calloutTitle, { color: conf.c }) }, title || conf.label),
-    import_react2.default.createElement("div", { key: "b", style: { lineHeight: "1.7" } }, renderLines(bodyLines.join("\n").trim()))
+  return import_react3.default.createElement("div", { style: Object.assign({}, S.callout, { borderLeftColor: conf.c, background: conf.bg }) }, [
+    import_react3.default.createElement("div", { key: "h", style: Object.assign({}, S.calloutTitle, { color: conf.c }) }, title || conf.label),
+    import_react3.default.createElement("div", { key: "b", style: { lineHeight: "1.7" } }, renderLines(bodyLines.join("\n").trim()))
   ]);
 }
 
@@ -586,18 +707,20 @@ function optionLabel(o) {
   if (o && o.label != null) return o.label;
   return String(o && o.value != null ? o.value : o);
 }
-function renderWidget(w, key, values, setValue) {
+function renderWidget(w, key, values, setValue, reset) {
   var id = w.id || key;
   var value = values[id];
   var multi = w.type === "multi";
   var body = [];
-  if (w.type === "radio" || multi) {
+  if (additionalFields.includes(w.type)) {
+    body.push(nativeField(w, key, value, (v) => setValue(id, v), reset));
+  } else if (w.type === "radio" || multi) {
     var opts = Array.isArray(w.options) ? w.options : [];
     var chosen = multi ? Array.isArray(value) ? value : [] : value;
-    body.push(import_react3.default.createElement("div", { key: "row", style: S.row }, opts.map(function(o, i) {
+    body.push(import_react4.default.createElement("div", { key: "row", style: S.row }, opts.map(function(o, i) {
       var v = optionValue(o);
       var active = multi ? chosen.indexOf(v) >= 0 : chosen === v;
-      return import_react3.default.createElement("button", {
+      return import_react4.default.createElement("button", {
         key: "o" + i,
         type: "button",
         style: active ? S.chipOn : S.chip,
@@ -619,8 +742,8 @@ function renderWidget(w, key, values, setValue) {
     var max = typeof w.max === "number" ? w.max : 100;
     var step = typeof w.step === "number" ? w.step : 1;
     var cur = typeof value === "number" ? value : typeof w.value === "number" ? w.value : min;
-    body.push(import_react3.default.createElement("div", { key: "sl", style: { display: "flex", gap: "10px", alignItems: "center" } }, [
-      import_react3.default.createElement("input", {
+    body.push(import_react4.default.createElement("div", { key: "sl", style: { display: "flex", gap: "10px", alignItems: "center" } }, [
+      import_react4.default.createElement("input", {
         key: "r",
         type: "range",
         min,
@@ -632,10 +755,10 @@ function renderWidget(w, key, values, setValue) {
           setValue(id, Number(e.target.value));
         }
       }),
-      import_react3.default.createElement("span", { key: "v", style: { minWidth: "3.2em", textAlign: "right", fontVariantNumeric: "tabular-nums" } }, String(cur))
+      import_react4.default.createElement("span", { key: "v", style: { minWidth: "3.2em", textAlign: "right", fontVariantNumeric: "tabular-nums" } }, String(cur))
     ]));
   } else if (w.type === "text") {
-    body.push(import_react3.default.createElement(w.multiline && w.inputType !== "password" ? "textarea" : "input", {
+    body.push(import_react4.default.createElement(w.multiline && w.inputType !== "password" ? "textarea" : "input", {
       key: "t",
       "aria-label": w.label || id,
       maxLength: 4096,
@@ -650,26 +773,26 @@ function renderWidget(w, key, values, setValue) {
     }));
   } else if (w.type === "metric") {
     var mv = evalExpr(w.value, values, 0);
-    body.push(import_react3.default.createElement("div", { key: "mv", style: S.metricRow }, [
-      import_react3.default.createElement("span", { key: "n", style: S.metricNum }, fmtNum(mv, w.digits)),
-      w.unit ? import_react3.default.createElement("span", { key: "u", style: S.metricUnit }, w.unit) : null
+    body.push(import_react4.default.createElement("div", { key: "mv", style: S.metricRow }, [
+      import_react4.default.createElement("span", { key: "n", style: S.metricNum }, fmtNum(mv, w.digits)),
+      w.unit ? import_react4.default.createElement("span", { key: "u", style: S.metricUnit }, w.unit) : null
     ]));
   } else if (w.type === "progress") {
     var pv = numOf(evalExpr(w.value, values, 0));
     var pmax = typeof w.max === "number" ? w.max : 100;
     var pct = pmax > 0 && Number.isFinite(pv) ? Math.max(0, Math.min(100, pv / pmax * 100)) : 0;
-    body.push(import_react3.default.createElement("div", { key: "pb", style: S.progressTrack }, [
-      import_react3.default.createElement("div", { key: "fill", style: Object.assign({}, S.progressFill, { width: pct + "%" }) })
+    body.push(import_react4.default.createElement("div", { key: "pb", style: S.progressTrack }, [
+      import_react4.default.createElement("div", { key: "fill", style: Object.assign({}, S.progressFill, { width: pct + "%" }) })
     ]));
-    body.push(import_react3.default.createElement("div", { key: "pl", style: S.progressLabel }, fmtNum(pv, 0) + " / " + fmtNum(pmax, 0)));
+    body.push(import_react4.default.createElement("div", { key: "pl", style: S.progressLabel }, fmtNum(pv, 0) + " / " + fmtNum(pmax, 0)));
   } else if (w.type === "badge") {
     var bv = w.text !== void 0 ? evalExpr(w.text, values, 0) : evalExpr(w.value, values, 0);
-    body.push(import_react3.default.createElement("span", { key: "bg", style: S.badgeChip }, String(bv === void 0 || bv === null ? "" : bv)));
+    body.push(import_react4.default.createElement("span", { key: "bg", style: S.badgeChip }, String(bv === void 0 || bv === null ? "" : bv)));
   } else {
-    body.push(import_react3.default.createElement("div", { key: "u", style: S.hint }, "\u672A\u77E5\u63A7\u4EF6\u7C7B\u578B: " + String(w.type)));
+    body.push(import_react4.default.createElement("div", { key: "u", style: S.hint }, "\u672A\u77E5\u63A7\u4EF6\u7C7B\u578B: " + String(w.type)));
   }
-  return import_react3.default.createElement("div", { key, style: S.widget }, [
-    import_react3.default.createElement("div", { key: "lb", style: S.label }, w.label || id)
+  return import_react4.default.createElement("div", { key, style: S.widget }, [
+    import_react4.default.createElement("div", { key: "lb", style: S.label }, w.label || id)
   ].concat(body));
 }
 function summaryRows(data, values) {
@@ -699,9 +822,10 @@ function InlineCard(props) {
   const fields = stateFields(steps);
   const identity = props?.identity;
   const initial = () => loadCard(identity, code, fields) ?? { values: {}, step: 0, done: false };
-  const [stepIndex, setStep] = import_react3.default.useState(() => initial().step);
-  const [values, setValues] = import_react3.default.useState(() => initial().values);
-  const [done, setDone] = import_react3.default.useState(() => initial().done);
+  const [stepIndex, setStep] = import_react4.default.useState(() => initial().step);
+  const [values, setValues] = import_react4.default.useState(() => initial().values);
+  const [done, setDone] = import_react4.default.useState(() => initial().done);
+  const [validation, setValidation] = import_react4.default.useState("");
   if (error) return errBox(error, "");
   var idx = Math.min(Math.max(stepIndex, 0), steps.length - 1);
   var step = steps[idx] || {};
@@ -710,77 +834,95 @@ function InlineCard(props) {
   steps.forEach(function(st) {
     (st.widgets || []).forEach(function(w) {
       if (!w || !w.id || fields.sensitive.has(w.id)) return;
-      if (w.type === "radio" || w.type === "multi" || w.type === "checkbox") return;
+      if (w.type === "radio" || w.type === "multi") return;
       if (w.value !== void 0 && typeof w.value !== "object") defaults[w.id] = w.value;
       else if (w.type === "slider" && typeof w.min === "number") defaults[w.id] = w.min;
     });
   });
-  var view = Object.assign({}, defaults, values);
+  var view2 = Object.assign({}, defaults, values);
   function persist(v, s, d) {
     saveCard(identity, code, v, s, d, fields);
   }
   function setValue(id, v) {
+    setValidation("");
     var next = Object.assign({}, values);
     next[id] = v;
     setValues(next);
     persist(next, idx, done);
   }
+  function reset() {
+    clearCard(identity);
+    setValues({});
+    setStep(0);
+    setDone(false);
+    setValidation("");
+  }
+  function proceed() {
+    if (idx === steps.length - 1 && done) {
+      setDone(false);
+      persist(values, idx, false);
+      return;
+    }
+    const problem = widgets2.map((widget, index) => fieldError(widget, view2[widget.id || "w" + index])).find(Boolean);
+    if (problem) {
+      setValidation(problem);
+      return;
+    }
+    setValidation("");
+    if (idx < steps.length - 1) {
+      setStep(idx + 1);
+      persist(values, idx + 1, done);
+    } else {
+      setDone(true);
+      persist(values, idx, true);
+    }
+  }
   var head = [];
-  if (data.title) head.push(import_react3.default.createElement("div", { key: "ti", style: S.title }, data.title));
-  if (data.subtitle) head.push(import_react3.default.createElement("div", { key: "su", style: S.subtitle }, data.subtitle));
-  if (steps.length > 1) head.push(import_react3.default.createElement("div", { key: "pr", style: S.subtitle }, "\u7B2C " + (idx + 1) + " / " + steps.length + " \u6B65"));
+  if (data.title) head.push(import_react4.default.createElement("div", { key: "ti", style: S.title }, data.title));
+  if (data.subtitle) head.push(import_react4.default.createElement("div", { key: "su", style: S.subtitle }, data.subtitle));
+  if (steps.length > 1) head.push(import_react4.default.createElement("div", { key: "pr", style: S.subtitle }, "\u7B2C " + (idx + 1) + " / " + steps.length + " \u6B65"));
   var body = [];
-  if (step.title) body.push(import_react3.default.createElement("div", { key: "st", style: S.stepTitle }, step.title));
-  if (step.text) body.push(import_react3.default.createElement("div", { key: "sx", style: S.text }, renderLines(step.text)));
+  if (step.title) body.push(import_react4.default.createElement("div", { key: "st", style: S.stepTitle }, step.title));
+  if (step.text) body.push(import_react4.default.createElement("div", { key: "sx", style: S.text }, renderLines(step.text)));
   widgets2.forEach(function(w, i) {
-    body.push(renderWidget(w, "w" + i, view, setValue));
+    body.push(renderWidget(w, "w" + i, view2, setValue, reset));
   });
   var foot = [];
-  if (idx > 0) foot.push(import_react3.default.createElement("button", { key: "pv", type: "button", style: S.btn, onClick: function() {
+  if (idx > 0) foot.push(import_react4.default.createElement("button", { key: "pv", type: "button", style: S.btn, onClick: function() {
+    setValidation("");
     setStep(idx - 1);
     persist(values, idx - 1, done);
   } }, "\u4E0A\u4E00\u6B65"));
-  if (idx < steps.length - 1) foot.push(import_react3.default.createElement("button", { key: "nx", type: "button", style: S.btnMain, onClick: function() {
-    setStep(idx + 1);
-    persist(values, idx + 1, done);
-  } }, "\u4E0B\u4E00\u6B65"));
-  else foot.push(import_react3.default.createElement("button", { key: "dn", type: "button", style: S.btnMain, onClick: function() {
-    setDone(!done);
-    persist(values, idx, !done);
-  } }, done ? "\u6536\u8D77\u7ED3\u679C" : "\u5B8C\u6210"));
-  foot.push(import_react3.default.createElement("button", {
+  if (idx < steps.length - 1) foot.push(import_react4.default.createElement("button", { key: "nx", type: "button", style: S.btnMain, onClick: proceed }, "\u4E0B\u4E00\u6B65"));
+  else foot.push(import_react4.default.createElement("button", { key: "dn", type: "button", style: S.btnMain, onClick: proceed }, done ? "\u6536\u8D77\u7ED3\u679C" : "\u5B8C\u6210"));
+  foot.push(import_react4.default.createElement("button", {
     key: "rs",
     type: "button",
     style: S.btn,
-    onClick: function() {
-      clearCard(identity);
-      setValues({});
-      setStep(0);
-      setDone(false);
-    }
+    onClick: reset
   }, "\u91CD\u7F6E"));
-  foot.push(import_react3.default.createElement("span", { key: "hi", style: S.hint }, done ? "\u7ED3\u679C\u53EA\u5728\u672C\u9875\uFF0C\u4E0D\u56DE\u4F20" : "\u9009\u62E9\u53EA\u5B58\u5728\u672C\u9875"));
-  var tail = [];
+  foot.push(import_react4.default.createElement("span", { key: "hi", style: S.hint }, done ? "\u7ED3\u679C\u53EA\u5728\u672C\u9875\uFF0C\u4E0D\u56DE\u4F20" : "\u9009\u62E9\u53EA\u5B58\u5728\u672C\u9875"));
+  var tail = validation ? [import_react4.default.createElement("p", { key: "validation", role: "alert", style: { color: "var(--ic-error)" } }, validation)] : [];
   if (done) {
-    var rows = summaryRows(data, filterState(view, fields));
-    tail.push(import_react3.default.createElement(
+    var rows = summaryRows(data, filterState(view2, fields));
+    tail.push(import_react4.default.createElement(
       "div",
       { key: "sum", style: S.sumBox },
-      rows.length === 0 ? import_react3.default.createElement("div", { style: { opacity: 0.6 } }, "\u8FD8\u6CA1\u6709\u9009\u62E9") : rows.map(function(r, i) {
-        return import_react3.default.createElement(
+      rows.length === 0 ? import_react4.default.createElement("div", { style: { opacity: 0.6 } }, "\u8FD8\u6CA1\u6709\u9009\u62E9") : rows.map(function(r, i) {
+        return import_react4.default.createElement(
           "div",
           { key: "r" + i, style: S.sumRow },
-          import_react3.default.createElement("span", { style: { opacity: 0.65 } }, r.label + "\uFF1A"),
-          import_react3.default.createElement("span", { style: { fontWeight: 600 } }, r.value)
+          import_react4.default.createElement("span", { style: { opacity: 0.65 } }, r.label + "\uFF1A"),
+          import_react4.default.createElement("span", { style: { fontWeight: 600 } }, r.value)
         );
       })
     ));
   }
-  return import_react3.default.createElement("div", { style: S.wrap }, head.concat(body, [import_react3.default.createElement("div", { key: "ft", style: S.foot }, foot)], tail));
+  return import_react4.default.createElement("div", { style: { ...S.wrap, ...themeStyle(data.theme) } }, head.concat(body, [import_react4.default.createElement("div", { key: "ft", style: S.foot }, foot)], tail));
 }
 
 // src/components/charts/chart.js
-var import_react4 = __toESM(require("react"), 1);
+var import_react5 = __toESM(require("react"), 1);
 var PALETTE = ["rgba(76,141,255,.85)", "rgba(62,207,142,.85)", "rgba(201,134,26,.85)", "rgba(214,83,79,.85)", "rgba(150,110,220,.85)", "rgba(80,180,200,.85)"];
 function arcPath(cx, cy, r, a0, a1) {
   var x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
@@ -819,7 +961,7 @@ function Chart(props) {
     totalPoints += x.values.length;
   });
   if (totalPoints > LIMITS.chartPoints) return errBox("chart \u6570\u636E\u70B9\u8D85\u9650", totalPoints + " \u70B9\uFF0C\u4E0A\u9650 " + LIMITS.chartPoints);
-  var hoverPair = import_react4.default.useState(null);
+  var hoverPair = import_react5.default.useState(null);
   var hover = hoverPair[0];
   var setHover = hoverPair[1];
   var W = Math.max(380, Math.min(920, labels.length * 72 + 80));
@@ -834,9 +976,9 @@ function Chart(props) {
   });
   var kids = [];
   var head = [];
-  if (spec.title) head.push(import_react4.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.7, marginBottom: "6px" } }, spec.title));
-  function tipText(label, name, value) {
-    return label + "\uFF1A" + value + (name && series.length > 1 ? "\uFF08" + name + "\uFF09" : "");
+  if (spec.title) head.push(import_react5.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.7, marginBottom: "6px" } }, spec.title));
+  function tipText(label2, name, value) {
+    return label2 + "\uFF1A" + value + (name && series.length > 1 ? "\uFF08" + name + "\uFF09" : "");
   }
   function isHot(si, i) {
     return hover && hover.si === si && hover.i === i;
@@ -894,12 +1036,12 @@ function Chart(props) {
         fill: color,
         fillOpacity: isHot(0, i) ? 1 : hover ? 0.55 : 1
       }, hotProps(0, i, tx, ty, text2, color));
-      if (vals.length === 1) kids.push(import_react4.default.createElement("circle", Object.assign({ cx, cy, r }, common)));
-      else kids.push(import_react4.default.createElement("path", Object.assign({ d: arcPath(cx, cy, r, a, a1) }, common)));
+      if (vals.length === 1) kids.push(import_react5.default.createElement("circle", Object.assign({ cx, cy, r }, common)));
+      else kids.push(import_react5.default.createElement("path", Object.assign({ d: arcPath(cx, cy, r, a, a1) }, common)));
       a = a1;
     });
     labels.forEach(function(lb, i) {
-      kids.push(import_react4.default.createElement("text", {
+      kids.push(import_react5.default.createElement("text", {
         key: "pl" + i,
         x: 8,
         y: padT + i * 18,
@@ -911,8 +1053,8 @@ function Chart(props) {
   } else {
     for (var g = 0; g <= 3; g++) {
       var gy = padT + innerH * g / 3;
-      kids.push(import_react4.default.createElement("line", { key: "gl" + g, x1: padL, y1: gy, x2: W - padR, y2: gy, stroke: "rgba(127,127,127,.18)", strokeWidth: 1 }));
-      kids.push(import_react4.default.createElement("text", {
+      kids.push(import_react5.default.createElement("line", { key: "gl" + g, x1: padL, y1: gy, x2: W - padR, y2: gy, stroke: "rgba(127,127,127,.18)", strokeWidth: 1 }));
+      kids.push(import_react5.default.createElement("text", {
         key: "gt" + g,
         x: padL - 8,
         y: gy,
@@ -925,7 +1067,7 @@ function Chart(props) {
     }
     var band = innerW / labels.length;
     labels.forEach(function(lb, i) {
-      kids.push(import_react4.default.createElement("text", {
+      kids.push(import_react5.default.createElement("text", {
         key: "lx" + i,
         x: padL + band * (i + 0.5),
         y: padT + innerH + 16,
@@ -940,20 +1082,20 @@ function Chart(props) {
       var barW = Math.max(3, groupW / series.length);
       series.forEach(function(s, si) {
         s.values.forEach(function(v, i) {
-          var h = Math.max(0, Math.abs(v) / maxV * innerH);
+          var h4 = Math.max(0, Math.abs(v) / maxV * innerH);
           var x = padL + band * i + (band - groupW) / 2 + barW * si;
           var w = Math.max(2, barW - 2);
           var text2 = tipText(labels[i], s.name, v);
-          kids.push(import_react4.default.createElement("rect", Object.assign({
+          kids.push(import_react5.default.createElement("rect", Object.assign({
             key: "b" + si + "_" + i,
             x,
-            y: padT + innerH - h,
+            y: padT + innerH - h4,
             width: w,
-            height: h,
+            height: h4,
             rx: 2,
             fill: PALETTE[si % PALETTE.length],
             fillOpacity: hover ? isHot(si, i) ? 1 : 0.5 : 0.9
-          }, hotProps(si, i, x + w / 2, padT + innerH - h, text2, PALETTE[si % PALETTE.length]))));
+          }, hotProps(si, i, x + w / 2, padT + innerH - h4, text2, PALETTE[si % PALETTE.length]))));
         });
       });
     } else {
@@ -961,12 +1103,12 @@ function Chart(props) {
         var pts = s.values.map(function(v, i) {
           return padL + band * (i + 0.5) + "," + (padT + innerH - Math.abs(v) / maxV * innerH);
         }).join(" ");
-        kids.push(import_react4.default.createElement("polyline", { key: "ln" + si, points: pts, fill: "none", stroke: PALETTE[si % PALETTE.length], strokeWidth: 2 }));
+        kids.push(import_react5.default.createElement("polyline", { key: "ln" + si, points: pts, fill: "none", stroke: PALETTE[si % PALETTE.length], strokeWidth: 2 }));
         s.values.forEach(function(v, i) {
           var px = padL + band * (i + 0.5);
           var py = padT + innerH - Math.abs(v) / maxV * innerH;
           var text2 = tipText(labels[i], s.name, v);
-          kids.push(import_react4.default.createElement("circle", Object.assign({
+          kids.push(import_react5.default.createElement("circle", Object.assign({
             key: "cp" + si + "_" + i,
             cx: px,
             cy: py,
@@ -979,8 +1121,8 @@ function Chart(props) {
     if (series.length > 1 || series[0].name) {
       var lx = padL;
       series.forEach(function(s, si) {
-        kids.push(import_react4.default.createElement("rect", { key: "lg" + si, x: lx, y: 8, width: 9, height: 9, rx: 2, fill: PALETTE[si % PALETTE.length] }));
-        kids.push(import_react4.default.createElement("text", { key: "lgt" + si, x: lx + 14, y: 17, fontSize: 12.5, fill: "currentColor", opacity: 0.75 }, s.name || "\u7CFB\u5217 " + (si + 1)));
+        kids.push(import_react5.default.createElement("rect", { key: "lg" + si, x: lx, y: 8, width: 9, height: 9, rx: 2, fill: PALETTE[si % PALETTE.length] }));
+        kids.push(import_react5.default.createElement("text", { key: "lgt" + si, x: lx + 14, y: 17, fontSize: 12.5, fill: "currentColor", opacity: 0.75 }, s.name || "\u7CFB\u5217 " + (si + 1)));
         lx += 26 + String(s.name || "").length * 7;
       });
     }
@@ -989,9 +1131,9 @@ function Chart(props) {
     var tw = measurePx(hover.text, 13) + 18;
     var bx = Math.min(Math.max(hover.x - tw / 2, 4), W - tw - 4);
     var by = Math.max(hover.y - 34, 4);
-    kids.push(import_react4.default.createElement("g", { key: "tip", "aria-hidden": true }, [
-      import_react4.default.createElement("rect", { key: "bg", x: bx, y: by, width: tw, height: 24, rx: 6, fill: "rgba(28,32,40,.94)", stroke: "rgba(255,255,255,.16)" }),
-      import_react4.default.createElement("text", {
+    kids.push(import_react5.default.createElement("g", { key: "tip", "aria-hidden": true }, [
+      import_react5.default.createElement("rect", { key: "bg", x: bx, y: by, width: tw, height: 24, rx: 6, fill: "rgba(28,32,40,.94)", stroke: "rgba(255,255,255,.16)" }),
+      import_react5.default.createElement("text", {
         key: "tx",
         x: bx + tw / 2,
         y: by + 12.5,
@@ -1002,8 +1144,8 @@ function Chart(props) {
       }, hover.text)
     ]));
   }
-  return import_react4.default.createElement("div", { style: S.svgWrap }, head.concat([
-    import_react4.default.createElement("svg", {
+  return import_react5.default.createElement("div", { style: S.svgWrap }, head.concat([
+    import_react5.default.createElement("svg", {
       key: "svg",
       viewBox: "0 0 " + W + " " + H,
       width: "100%",
@@ -1015,7 +1157,7 @@ function Chart(props) {
 }
 
 // src/components/diagrams/flow.js
-var import_react5 = __toESM(require("react"), 1);
+var import_react6 = __toESM(require("react"), 1);
 function parseFlowNodes(nodesIn, edgesIn, title) {
   var byId = {};
   var nodes = [];
@@ -1080,11 +1222,11 @@ function parseMermaid(text2) {
   var nodes = [];
   var byId = {};
   var edges = [];
-  function ensure(id, label) {
+  function ensure(id, label2) {
     if (!byId[id]) {
-      byId[id] = { id, label: label || id, accent: false };
+      byId[id] = { id, label: label2 || id, accent: false };
       nodes.push(byId[id]);
-    } else if (label) byId[id].label = label;
+    } else if (label2) byId[id].label = label2;
   }
   text2.split("\n").forEach(function(raw) {
     var line = raw.trim().replace(/;$/, "");
@@ -1107,8 +1249,8 @@ function parseMermaid(text2) {
           prev = null;
           continue;
         }
-        var label = nm[2] || nm[3] || nm[4] || "";
-        ensure(nm[1], label);
+        var label2 = nm[2] || nm[3] || nm[4] || "";
+        ensure(nm[1], label2);
         if (prev !== null) edges.push({ from: prev, to: nm[1], label: lab });
         prev = nm[1];
       }
@@ -1202,7 +1344,7 @@ function arrowHead(x1, y1, x2, y2, color, size) {
   var s = size || 8;
   var bx = x2 - ux * s, by = y2 - uy * s;
   var px = -uy, py = ux;
-  return import_react5.default.createElement("polygon", {
+  return import_react6.default.createElement("polygon", {
     points: x2 + "," + y2 + " " + (bx + px * s * 0.5) + "," + (by + py * s * 0.5) + " " + (bx - px * s * 0.5) + "," + (by - py * s * 0.5),
     fill: color
   });
@@ -1226,10 +1368,10 @@ function flowSvg(flow) {
       x2 = b.cx;
       y2 = b.y;
     }
-    kids.push(import_react5.default.createElement("line", { key: "el" + i, x1, y1, x2, y2, stroke: EDGE, strokeWidth: 1.6 }));
-    kids.push(import_react5.default.createElement("g", { key: "ea" + i }, arrowHead(x1, y1, x2, y2, EDGE)));
+    kids.push(import_react6.default.createElement("line", { key: "el" + i, x1, y1, x2, y2, stroke: EDGE, strokeWidth: 1.6 }));
+    kids.push(import_react6.default.createElement("g", { key: "ea" + i }, arrowHead(x1, y1, x2, y2, EDGE)));
     if (e.label) {
-      kids.push(import_react5.default.createElement("text", {
+      kids.push(import_react6.default.createElement("text", {
         key: "et" + i,
         x: (x1 + x2) / 2 + (x2 === x1 ? 24 : 8),
         y: (y1 + y2) / 2,
@@ -1244,7 +1386,7 @@ function flowSvg(flow) {
   flow.nodes.forEach(function(n, i) {
     var p = lay.pos[n.id];
     if (!p) return;
-    kids.push(import_react5.default.createElement("rect", {
+    kids.push(import_react6.default.createElement("rect", {
       key: "nr" + i,
       x: p.x,
       y: p.y,
@@ -1255,7 +1397,7 @@ function flowSvg(flow) {
       stroke: n.accent ? "rgba(76,141,255,.85)" : "rgba(127,127,127,.45)",
       strokeWidth: 1.4
     }));
-    kids.push(import_react5.default.createElement("text", {
+    kids.push(import_react6.default.createElement("text", {
       key: "nt" + i,
       x: p.cx,
       y: p.cy + 1,
@@ -1266,7 +1408,7 @@ function flowSvg(flow) {
     }, n.label));
   });
   return {
-    box: import_react5.default.createElement("svg", {
+    box: import_react6.default.createElement("svg", {
       key: "svg",
       viewBox: "0 0 " + lay.w + " " + lay.h,
       width: "100%",
@@ -1281,18 +1423,18 @@ function FlowDiagram(props) {
   if (!flow) return errBox("flow \u56F4\u680F\u89E3\u6790\u5931\u8D25", "DSL: a: \u6587\u5B57 / a -> b : \u6807\u7B7E\uFF1B\u6216 JSON {nodes, edges}");
   if (flow.tooMany) return errBox("flow \u8282\u70B9\u8D85\u9650", flow.tooMany + " \u4E2A\u8282\u70B9\uFF0C\u4E0A\u9650 " + LIMITS.flowNodes);
   var head = [];
-  if (flow.title) head.push(import_react5.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.72, marginBottom: "7px" } }, flow.title));
-  return import_react5.default.createElement("div", { style: S.svgWrap }, head.concat([flowSvg(flow).box]));
+  if (flow.title) head.push(import_react6.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.72, marginBottom: "7px" } }, flow.title));
+  return import_react6.default.createElement("div", { style: S.svgWrap }, head.concat([flowSvg(flow).box]));
 }
 function MermaidDiagram(props) {
   var flow = parseMermaid(props && typeof props.code === "string" ? props.code : "");
   if (!flow) return errBox("mermaid \u89E3\u6790\u5931\u8D25", "\u652F\u6301 graph/flowchart\uFF1AA[\u6587\u5B57] -->|\u6807\u7B7E| B[\u6587\u5B57]");
   if (flow.tooMany) return errBox("mermaid \u8282\u70B9\u8D85\u9650", flow.tooMany + " \u4E2A\u8282\u70B9\uFF0C\u4E0A\u9650 " + LIMITS.flowNodes);
-  return import_react5.default.createElement("div", { style: S.svgWrap }, [flowSvg(flow).box]);
+  return import_react6.default.createElement("div", { style: S.svgWrap }, [flowSvg(flow).box]);
 }
 
 // src/components/diagrams/tree.js
-var import_react6 = __toESM(require("react"), 1);
+var import_react7 = __toESM(require("react"), 1);
 function parseTreeRows(text2) {
   var rows = [];
   text2.split("\n").forEach(function(raw) {
@@ -1317,7 +1459,7 @@ function TreeView(props) {
   var hasChild = rows.map(function(r, i) {
     return i + 1 < rows.length && rows[i + 1].depth > r.depth;
   });
-  var colPair = import_react6.default.useState({});
+  var colPair = import_react7.default.useState({});
   var collapsed = colPair[0];
   var setCollapsed = colPair[1];
   function toggle(i) {
@@ -1354,7 +1496,7 @@ function TreeView(props) {
     var bullet = r.depth === 0 ? "" : last[i] ? "\u2514\u2500 " : "\u251C\u2500 ";
     var isDir = hasChild[i];
     var open = !collapsed[i];
-    out.push(import_react6.default.createElement("div", {
+    out.push(import_react7.default.createElement("div", {
       key: "r" + i,
       style: S.treeRow,
       role: "treeitem",
@@ -1379,16 +1521,16 @@ function TreeView(props) {
         }
       }
     }, [
-      import_react6.default.createElement("span", { key: "p", style: { opacity: 0.45 } }, prefix + bullet),
-      isDir ? import_react6.default.createElement("span", { key: "c", style: { opacity: 0.55, width: "1.1em" } }, open ? "\u25BE" : "\u25B8") : null,
-      import_react6.default.createElement("span", { key: "l" }, r.label)
+      import_react7.default.createElement("span", { key: "p", style: { opacity: 0.45 } }, prefix + bullet),
+      isDir ? import_react7.default.createElement("span", { key: "c", style: { opacity: 0.55, width: "1.1em" } }, open ? "\u25BE" : "\u25B8") : null,
+      import_react7.default.createElement("span", { key: "l" }, r.label)
     ]));
   });
-  return import_react6.default.createElement("div", { style: S.treeBox, role: "tree", "aria-label": "\u7ED3\u6784\u6811" }, out);
+  return import_react7.default.createElement("div", { style: S.treeBox, role: "tree", "aria-label": "\u7ED3\u6784\u6811" }, out);
 }
 
 // src/components/display/table.js
-var import_react7 = __toESM(require("react"), 1);
+var import_react8 = __toESM(require("react"), 1);
 function DataTable(props) {
   var spec = expandAliases(parseJsonObject(props && typeof props.code === "string" ? props.code : ""));
   if (!spec) return errBox("data \u9700\u8981 JSON", '{"columns":["\u540D\u79F0","\u503C"],"rows":[["a",1]],"align":["left","right"]}');
@@ -1401,26 +1543,173 @@ function DataTable(props) {
     var a = align[i];
     return Object.assign({}, head2 ? S.th : S.td, a === "right" ? { textAlign: "right" } : a === "center" ? { textAlign: "center" } : null);
   };
-  var head = import_react7.default.createElement("thead", { key: "h" }, [
-    import_react7.default.createElement("tr", { key: "r" }, columns.map(function(c, i) {
-      return import_react7.default.createElement("th", { key: "c" + i, style: cellStyle(i, true) }, c);
+  var head = import_react8.default.createElement("thead", { key: "h" }, [
+    import_react8.default.createElement("tr", { key: "r" }, columns.map(function(c, i) {
+      return import_react8.default.createElement("th", { key: "c" + i, style: cellStyle(i, true) }, c);
     }))
   ]);
-  var body = import_react7.default.createElement("tbody", { key: "b" }, rows.map(function(r, ri) {
-    return import_react7.default.createElement("tr", { key: "r" + ri }, columns.map(function(c, ci) {
+  var body = import_react8.default.createElement("tbody", { key: "b" }, rows.map(function(r, ri) {
+    return import_react8.default.createElement("tr", { key: "r" + ri }, columns.map(function(c, ci) {
       var v = Array.isArray(r) ? r[ci] : r && r[c];
-      return import_react7.default.createElement("td", { key: "d" + ci, style: cellStyle(ci, false) }, v === void 0 || v === null ? "" : String(v));
+      return import_react8.default.createElement("td", { key: "d" + ci, style: cellStyle(ci, false) }, v === void 0 || v === null ? "" : String(v));
     }));
   }));
   var head_ = [];
-  if (spec.title) head_.push(import_react7.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.72, marginBottom: "7px" } }, spec.title));
-  return import_react7.default.createElement("div", { style: S.svgWrap }, head_.concat([
-    import_react7.default.createElement("table", { key: "tb", style: S.table }, [head, body])
+  if (spec.title) head_.push(import_react8.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.72, marginBottom: "7px" } }, spec.title));
+  return import_react8.default.createElement("div", { style: S.svgWrap }, head_.concat([
+    import_react8.default.createElement("table", { key: "tb", style: S.table }, [head, body])
   ]));
 }
 
 // src/core/renderer.js
-var import_react8 = __toESM(require("react"), 1);
+var import_react11 = __toESM(require("react"), 1);
+
+// src/components/layout/index.js
+var import_react9 = __toESM(require("react"), 1);
+var h2 = import_react9.default.createElement;
+var types = /* @__PURE__ */ new Set(["grid", "row", "column", "accordion", "carousel", "card-group", "divider", "spacer", "text"]);
+var label = (value, fallback = "") => typeof value === "string" ? value.slice(0, 4096) : fallback;
+var container = { padding: "var(--ic-gap)", borderRadius: "var(--ic-radius)", minWidth: 0, overflowWrap: "anywhere", font: "var(--ic-font)" };
+var gap = "var(--ic-gap)";
+function validateLayout(spec, kind) {
+  let count = 0;
+  function visit(input, depth, fallback) {
+    if (++count > 120 || depth > 10) throw Error("\u5E03\u5C40\u89C4\u6A21\u6216\u6DF1\u5EA6\u8D85\u9650");
+    if (typeof input === "string") return { type: "text", text: label(input), children: [] };
+    if (!isRecord(input)) throw Error("\u5E03\u5C40\u9879\u5FC5\u987B\u662F\u5BF9\u8C61\u6216\u6587\u672C");
+    const type = input.type ?? fallback ?? "text";
+    if (!types.has(type)) throw Error("\u672A\u77E5\u5E03\u5C40\u7C7B\u578B");
+    if (input.children !== void 0 && (!Array.isArray(input.children) || input.children.length > 24)) throw Error("\u6BCF\u7EC4\u6700\u591A 24 \u4E2A\u5E03\u5C40\u9879");
+    return {
+      type,
+      title: label(input.title),
+      text: label(input.text),
+      theme: ["light", "dark", "auto"].includes(input.theme) ? input.theme : "auto",
+      columns: Number.isInteger(input.columns) ? Math.min(6, Math.max(1, input.columns)) : 3,
+      size: typeof input.size === "number" ? Math.min(96, Math.max(0, input.size)) : 12,
+      children: (input.children ?? []).map((item) => visit(item, depth + 1))
+    };
+  }
+  return visit(spec, 1, kind);
+}
+function Carousel({ children }) {
+  const [index, setIndex] = import_react9.default.useState(0);
+  if (!children.length) return h2("p", null, "\u6682\u65E0\u5185\u5BB9");
+  return h2("section", { "aria-label": "\u8F6E\u64AD\u5185\u5BB9" }, children[index], h2(
+    "div",
+    { style: { display: "flex", gap, alignItems: "center" } },
+    h2("button", { type: "button", disabled: index === 0, onClick: () => setIndex(index - 1) }, "\u4E0A\u4E00\u9879"),
+    h2("span", { "aria-live": "polite" }, index + 1 + " / " + children.length),
+    h2("button", { type: "button", disabled: index === children.length - 1, onClick: () => setIndex(index + 1) }, "\u4E0B\u4E00\u9879")
+  ));
+}
+function view(node, key) {
+  const kids = node.children.map((child, index) => view(child, key + "." + index));
+  const title = node.title ? h2("strong", null, node.title) : null;
+  switch (node.type) {
+    case "divider":
+      return h2("hr", { key, style: { border: 0, borderTop: "1px solid var(--ic-border)" } });
+    case "spacer":
+      return h2("div", { key, "aria-hidden": true, style: { height: node.size } });
+    case "text":
+      return h2("div", { key, style: { whiteSpace: "pre-wrap" } }, title, node.text, kids);
+    case "accordion":
+      return h2("div", { key }, title, node.text, kids.map((child, i) => h2(
+        "details",
+        { key: i },
+        h2("summary", null, node.children[i].title || "\u7B2C " + (i + 1) + " \u9879"),
+        child
+      )));
+    case "carousel":
+      return h2(Carousel, { key }, kids);
+    default: {
+      const grid = node.type === "grid" || node.type === "card-group";
+      const layout = grid ? { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,max(10rem,calc((100% - 60px) / " + node.columns + "))),1fr))" } : { display: "flex", flexDirection: node.type === "row" ? "row" : "column", flexWrap: "wrap" };
+      return h2("section", { key }, title, node.text, h2("div", { style: { ...layout, gap } }, kids.map((child, i) => h2("div", {
+        key: i,
+        style: node.type === "card-group" ? { ...container, border: "1px solid var(--ic-border)" } : { minWidth: 0, maxWidth: "100%" }
+      }, child))));
+    }
+  }
+}
+function Layout({ code, lang }) {
+  try {
+    const spec = validateLayout(parseJsonObject(code), lang);
+    return h2("div", { style: { ...container, ...themeStyle(spec.theme) } }, view(spec, "root"));
+  } catch (error) {
+    return errBox("\u5E03\u5C40\u8F93\u5165\u65E0\u6548", error.message);
+  }
+}
+var layoutNames = [...types].filter((type) => type !== "text");
+
+// src/components/display/structured.js
+var import_react10 = __toESM(require("react"), 1);
+var h3 = import_react10.default.createElement;
+var statuses = { ok: "success", success: "success", warn: "warning", warning: "warning", error: "error", err: "error" };
+var content = (value) => typeof value === "string" ? value : value == null ? "" : JSON.stringify(value);
+var shell = { padding: 12, border: "1px solid var(--ic-border)", borderRadius: "var(--ic-radius)", overflowWrap: "anywhere", minWidth: 0 };
+function Structured({ code, lang }) {
+  const spec = parseJsonObject(code);
+  if (!isRecord(spec)) return errBox("\u5C55\u793A\u7EC4\u4EF6\u9700\u8981 JSON \u5BF9\u8C61", "");
+  const items = Array.isArray(spec.items) ? spec.items : lang === "key-value" && isRecord(spec.values) ? Object.entries(spec.values).map(([label2, value]) => ({ label: label2, value })) : [spec];
+  if (items.length > 100 || items.some((item) => !isRecord(item))) return errBox("\u5C55\u793A\u6570\u636E\u683C\u5F0F\u6216\u6570\u91CF\u65E0\u6548", "");
+  return h3(
+    "section",
+    { style: { ...shell, ...themeStyle(spec.theme) } },
+    typeof spec.title === "string" && h3("h4", null, spec.title),
+    h3(
+      "dl",
+      { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,12rem),1fr))", gap: "var(--ic-gap)", margin: 0 } },
+      items.map((item, index) => {
+        const status = Object.hasOwn(statuses, item.status) ? statuses[item.status] : null;
+        const numeric = Number.isFinite(item.value);
+        const max = Number.isFinite(item.max) && item.max > 0 ? item.max : 100;
+        if (lang === "progress" && !numeric) return h3("div", { key: index }, "\u8FDB\u5EA6\u9700\u8981\u6570\u503C");
+        return h3(
+          "div",
+          { key: index },
+          h3("dt", null, content(item.label ?? item.name)),
+          h3(
+            "dd",
+            { style: { margin: "4px 0", fontSize: lang.startsWith("metric") ? "1.4em" : void 0, color: status ? "var(--ic-" + status + ")" : void 0 } },
+            lang === "progress" && h3("progress", { value: Math.min(max, Math.max(0, item.value)), max, "aria-label": content(item.label) || "\u8FDB\u5EA6", style: { width: "100%" } }),
+            content(item.value ?? item.status),
+            item.unit && " " + content(item.unit)
+          )
+        );
+      })
+    )
+  );
+}
+function Media({ code, lang }) {
+  const [opened, setOpened] = import_react10.default.useState(false);
+  const spec = parseJsonObject(code);
+  if (!isRecord(spec)) return errBox("\u5A92\u4F53\u56F4\u680F\u9700\u8981 JSON \u5BF9\u8C61", "");
+  const tag = lang === "media" ? spec.type : lang;
+  if (!["image", "video", "audio"].includes(tag)) return errBox("\u672A\u77E5\u5A92\u4F53\u7C7B\u578B", "");
+  let src;
+  try {
+    src = safeUrl(spec.src);
+  } catch {
+    return errBox("\u5A92\u4F53\u5730\u5740\u65E0\u6548", "\u53EA\u652F\u6301 HTTPS \u5730\u5740");
+  }
+  const alt = typeof spec.alt === "string" ? spec.alt : "\u56DE\u590D\u4E2D\u7684\u5A92\u4F53";
+  const element = tag === "image" ? "img" : tag;
+  return h3(
+    "figure",
+    { style: { ...shell, ...themeStyle(spec.theme), margin: 0 } },
+    typeof spec.title === "string" && h3("figcaption", null, spec.title),
+    opened ? h3(element, {
+      src,
+      alt,
+      controls: tag !== "image",
+      preload: tag === "image" ? void 0 : "none",
+      referrerPolicy: "no-referrer",
+      style: { maxWidth: "100%", height: "auto" }
+    }) : h3("button", { type: "button", onClick: () => setOpened(true) }, "\u52A0\u8F7D\u5A92\u4F53 \xB7 " + new URL(src).hostname),
+    opened && h3("button", { type: "button", onClick: () => setOpened(false) }, "\u5173\u95ED\u5A92\u4F53")
+  );
+}
 
 // src/core/registry.js
 var ComponentRegistry = class {
@@ -1459,6 +1748,10 @@ registerFence("tree", TreeView);
 registerFence("tabs", TabsView);
 registerFence("timeline", Timeline);
 for (const name of ["callout", "note", "warn"]) registerFence(name, Callout);
+registerFence("form", InlineCard, json);
+for (const name of layoutNames) registerFence(name, Layout, json);
+for (const name of ["metric", "metrics", "progress", "status", "key-value"]) registerFence(name, Structured, json);
+for (const name of ["media", "image", "video", "audio"]) registerFence(name, Media, json);
 
 // src/core/renderer.js
 function FenceLayer(props) {
@@ -1473,10 +1766,10 @@ function FenceLayer(props) {
     return errBox("\u56F4\u680F\u5185\u5BB9\u8D85\u9650", lang + " \u5757 " + size + " \u5B57\u8282\uFF0C\u4E0A\u9650 " + LIMITS.blockBytes + " \u5B57\u8282");
   }
   if (!entry.schema.validate(code)) return errBox(entry.error, "");
-  return import_react8.default.createElement(
+  return import_react11.default.createElement(
     FenceBoundary,
     { key: lang + ":" + code, code, lang },
-    import_react8.default.createElement(entry.render, { code, lang })
+    import_react11.default.createElement(entry.render, { code, lang })
   );
 }
 

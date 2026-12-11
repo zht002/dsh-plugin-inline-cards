@@ -1,8 +1,10 @@
+import { nativeField, fieldError } from './fields.js';
+import { themeStyle } from '../../themes/theme.js';
 import React from 'react';
 import { S } from '../../themes/tokens.js';
 import { errBox } from '../../core/error.js';
 import { LIMITS } from '../../core/security.js';
-import { validateCard } from '../../core/validator.js';
+import { validateCard, additionalFields } from '../../core/validator.js';
 import { filterState, stateFields } from '../../core/state.js';
 import { parseCard } from '../../core/parser.js';
 import { numOf,fmtNum,evalExpr } from '../../utils/math.js';
@@ -24,12 +26,14 @@ function optionLabel(o) {
   if (o && o.label != null) return o.label;
   return String(o && o.value != null ? o.value : o);
 }
-function renderWidget(w, key, values, setValue) {
+function renderWidget(w, key, values, setValue, reset) {
   var id = w.id || key;
   var value = values[id];
   var multi = w.type === 'multi';
   var body = [];
-  if (w.type === 'radio' || multi) {
+  if (additionalFields.includes(w.type)) {
+    body.push(nativeField(w, key, value, v=>setValue(id,v),reset));
+  } else if (w.type === 'radio' || multi) {
     var opts = Array.isArray(w.options) ? w.options : [];
     var chosen = multi ? (Array.isArray(value) ? value : []) : value;
     body.push(React.createElement('div', { key: 'row', style: S.row }, opts.map(function (o, i) {
@@ -115,6 +119,7 @@ export function InlineCard(props) {
   const [stepIndex, setStep] = React.useState(() => initial().step);
   const [values, setValues] = React.useState(() => initial().values);
   const [done, setDone] = React.useState(() => initial().done);
+  const [validation, setValidation] = React.useState('');
   if (error) return errBox(error, '');
   var idx = Math.min(Math.max(stepIndex, 0), steps.length - 1);
   var step = steps[idx] || {};
@@ -123,7 +128,7 @@ export function InlineCard(props) {
   steps.forEach(function (st) {
     (st.widgets || []).forEach(function (w) {
       if (!w || !w.id || fields.sensitive.has(w.id)) return;
-      if (w.type === 'radio' || w.type === 'multi' || w.type === 'checkbox') return;
+      if (w.type === 'radio' || w.type === 'multi') return;
       if (w.value !== undefined && typeof w.value !== 'object') defaults[w.id] = w.value;
       else if (w.type === 'slider' && typeof w.min === 'number') defaults[w.id] = w.min;
     });
@@ -132,10 +137,21 @@ export function InlineCard(props) {
 
   function persist(v, s, d) { saveCard(identity, code, v, s, d, fields); }
   function setValue(id, v) {
+    setValidation('');
     var next = Object.assign({}, values);
     next[id] = v;
     setValues(next);
     persist(next, idx, done);
+  }
+
+  function reset() { clearCard(identity); setValues({}); setStep(0); setDone(false); setValidation(''); }
+  function proceed() {
+    if (idx === steps.length - 1 && done) { setDone(false); persist(values,idx,false); return; }
+    const problem = widgets.map((widget,index)=>fieldError(widget,view[widget.id || 'w' + index])).find(Boolean);
+    if (problem) { setValidation(problem); return; }
+    setValidation('');
+    if (idx < steps.length - 1) { setStep(idx + 1); persist(values,idx + 1,done); }
+    else { setDone(true); persist(values,idx,true); }
   }
 
   var head = [];
@@ -146,19 +162,19 @@ export function InlineCard(props) {
   var body = [];
   if (step.title) body.push(React.createElement('div', { key: 'st', style: S.stepTitle }, step.title));
   if (step.text) body.push(React.createElement('div', { key: 'sx', style: S.text }, renderLines(step.text)));
-  widgets.forEach(function (w, i) { body.push(renderWidget(w, 'w' + i, view, setValue)); });
+  widgets.forEach(function (w, i) { body.push(renderWidget(w, 'w' + i, view, setValue, reset)); });
 
   var foot = [];
-  if (idx > 0) foot.push(React.createElement('button', { key: 'pv', type: 'button', style: S.btn, onClick: function () { setStep(idx - 1); persist(values, idx - 1, done); } }, '上一步'));
-  if (idx < steps.length - 1) foot.push(React.createElement('button', { key: 'nx', type: 'button', style: S.btnMain, onClick: function () { setStep(idx + 1); persist(values, idx + 1, done); } }, '下一步'));
-  else foot.push(React.createElement('button', { key: 'dn', type: 'button', style: S.btnMain, onClick: function () { setDone(!done); persist(values, idx, !done); } }, done ? '收起结果' : '完成'));
+  if (idx > 0) foot.push(React.createElement('button', { key: 'pv', type: 'button', style: S.btn, onClick: function () { setValidation(''); setStep(idx - 1); persist(values, idx - 1, done); } }, '上一步'));
+  if (idx < steps.length - 1) foot.push(React.createElement('button', { key: 'nx', type: 'button', style: S.btnMain, onClick: proceed }, '下一步'));
+  else foot.push(React.createElement('button', { key: 'dn', type: 'button', style: S.btnMain, onClick: proceed }, done ? '收起结果' : '完成'));
   foot.push(React.createElement('button', {
     key: 'rs', type: 'button', style: S.btn,
-    onClick: function () { clearCard(identity); setValues({}); setStep(0); setDone(false); },
+    onClick: reset,
   }, '重置'));
   foot.push(React.createElement('span', { key: 'hi', style: S.hint }, done ? '结果只在本页，不回传' : '选择只存在本页'));
 
-  var tail = [];
+  var tail = validation ? [React.createElement('p',{ key:'validation', role:'alert',style:{color:'var(--ic-error)'} },validation)] : [];
   if (done) {
     var rows = summaryRows(data, filterState(view, fields));
     tail.push(React.createElement('div', { key: 'sum', style: S.sumBox },
@@ -170,5 +186,5 @@ export function InlineCard(props) {
               React.createElement('span', { style: { fontWeight: 600 } }, r.value));
           })));
   }
-  return React.createElement('div', { style: S.wrap }, head.concat(body, [React.createElement('div', { key: 'ft', style: S.foot }, foot)], tail));
+  return React.createElement('div', { style: {...S.wrap,...themeStyle(data.theme)} }, head.concat(body, [React.createElement('div', { key: 'ft', style: S.foot }, foot)], tail));
 }
