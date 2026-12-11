@@ -43,7 +43,8 @@ async function configure(enabled) {
   else assert.doesNotMatch(dump,/dsh-plugin-inline-cards/);
 }
 
-async function probe(browser,phase) {
+async function probe(browser,phase,version) {
+  const hasPreviewFeatures=phase!=='uninstalled' && version!=='0.2.1';
   const child = spawn(exe, [...args,'--profile','inline-test','--patch',patch,'--host','127.0.0.1','--port','0','--no-open'], {
     env, cwd: isolated, windowsHide: true, stdio: ['ignore','pipe','pipe'],
   });
@@ -86,7 +87,7 @@ async function probe(browser,phase) {
     if (await send.count()) await send.first().click();
     else await page.keyboard.press('Enter');
     await page.getByText('End of fixture reply.',{exact:true}).last().waitFor({timeout:18000});
-    const expectedPrompt=phase==='preview'?'0 legacy, 1 next':'0 legacy, 0 next';
+    const expectedPrompt=hasPreviewFeatures?'0 legacy, 1 next':'0 legacy, 0 next';
     await page.getByText('Fixture prompt sections: '+expectedPrompt+'.',{exact:true}).waitFor({timeout:4000});
     if (phase === 'uninstalled') {
       assert.equal(await page.getByRole('button',{name:'Fixture option',exact:true}).count(),0);
@@ -104,12 +105,13 @@ async function probe(browser,phase) {
       }
       const chart=page.getByRole('img',{name:'Fixture chart',exact:true});
       await chart.waitFor();
-      if (phase==='preview') {
+      if (hasPreviewFeatures) {
         await page.getByText('Fixture metric',{exact:true}).waitFor();
         await page.getByText('Fixture architecture',{exact:true}).waitFor();
         await page.getByText('Fixture YAML item',{exact:false}).first().waitFor();
         const grid=page.getByText('Fixture grid content',{exact:true});
         await grid.waitFor();
+        if (phase==='preview') await verifyLayout(page);
         const download=page.waitForEvent('download');
         await chart.locator('..').getByRole('button',{name:'导出 SVG'}).click();
         const downloaded=await download;
@@ -139,7 +141,89 @@ async function probe(browser,phase) {
   }
 }
 
+async function verifyLayout(page) {
+  const grid=page.locator('.dshic-layout[data-layout-kind="grid"]');
+  await grid.waitFor();
+  const metrics=await grid.evaluate(element=>{
+    const items=[...element.querySelectorAll('.dshic-layout-item')];
+    const positions=items.map(item=>item.getBoundingClientRect());
+    return {firstRow:positions.filter(box=>Math.abs(box.y-positions[0].y)<1).length,
+      wraps:positions[3].y>positions[0].y};
+  });
+  assert.deepEqual(metrics,{firstRow:3,wraps:true});
+  const structure=await page.evaluate(()=>{
+    const boxes=kind=>[...document.querySelectorAll(`.dshic-layout [data-layout-items="${kind}"] > .dshic-layout-item`)]
+      .map(element=>element.getBoundingClientRect());
+    const row=boxes('row'), column=boxes('column'), cards=boxes('card-group');
+    return {row:row[0].x<row[1].x && Math.abs(row[0].y-row[1].y)<1,
+      column:column[0].y<column[1].y && Math.abs(column[0].x-column[1].x)<1,
+      cards:cards[0].x<cards[1].x && Math.abs(cards[0].height-cards[1].height)<1,
+      explicitDark:getComputedStyle(document.querySelector('.dshic-layout[data-layout-kind="card-group"]')).colorScheme};
+  });
+  assert.deepEqual(structure,{row:true,column:true,cards:true,explicitDark:'dark'});
+  const contrast=await grid.evaluate(element=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=1;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    function sample(color, backdrop) {
+      ctx.clearRect(0,0,1,1);
+      if (backdrop) { ctx.fillStyle=backdrop; ctx.fillRect(0,0,1,1); }
+      ctx.fillStyle=color;
+      ctx.fillRect(0,0,1,1);
+      return Array.from(ctx.getImageData(0,0,1,1).data).slice(0,3);
+    }
+    const luminance=pixel=>pixel.map(value=>value/255)
+      .map(value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4)
+      .reduce((sum,value,index)=>sum+value*[0.2126,0.7152,0.0722][index],0);
+    const oldTheme=document.body.hasAttribute('data-ds-dark-theme');
+    try {
+      return [false,true].map(dark=>{
+        document.body.toggleAttribute('data-ds-dark-theme',dark);
+        const {color,backgroundColor}=getComputedStyle(element);
+        const text=luminance(sample(color));
+        const ratios=['#000','#fff'].map(backdrop=>{
+          const bg=luminance(sample(backgroundColor,backdrop));
+          return (Math.max(text,bg)+0.05)/(Math.min(text,bg)+0.05);
+        });
+        return {mode:getComputedStyle(element).colorScheme,ratio:Math.min(...ratios)};
+      });
+    } finally { document.body.toggleAttribute('data-ds-dark-theme',oldTheme); }
+  });
+  assert.deepEqual(contrast.map(item=>item.mode),['light','dark']);
+  assert.ok(contrast.every(item=>item.ratio>=4.5),JSON.stringify(contrast));
+  const accordion=page.getByText('Fixture accordion',{exact:true});
+  const details=page.getByText('Fixture expanded details',{exact:true});
+  assert.ok(!(await details.isVisible()));
+  await accordion.focus();
+  await accordion.press('Enter');
+  await details.waitFor({state:'visible'});
+  assert.equal(await page.getByText('Fixture accordion',{exact:true}).count(),1);
+  const prev=page.getByRole('button',{name:'上一项',exact:true});
+  const next=page.getByRole('button',{name:'下一项',exact:true});
+  assert.ok(await prev.isDisabled());
+  await next.click();
+  await page.getByText('Fixture second page',{exact:true}).waitFor();
+  assert.ok(await next.isDisabled());
+  await prev.click();
+  await page.getByText('Fixture first page',{exact:true}).waitFor();
+  const spacer=page.locator('.dshic-layout[data-layout-kind="spacer"]');
+  assert.equal(Math.round((await spacer.boundingBox()).height),24);
+  const divider=page.locator('.dshic-layout[data-layout-kind="divider"] hr');
+  assert.equal(await divider.evaluate(element=>getComputedStyle(element).borderBlockStartWidth),'1px');
+  await page.setViewportSize({width:320,height:800});
+  const narrow=await grid.evaluate(element=>{
+    const tiles=[...element.querySelectorAll('.dshic-layout-item')].map(item=>item.getBoundingClientRect());
+    const box=element.getBoundingClientRect();
+    return {oneColumn:Math.abs(tiles[0].x-tiles[1].x)<1 && tiles[1].y>tiles[0].y,
+      fits:box.right<=innerWidth && element.scrollWidth<=element.clientWidth};
+  });
+  assert.deepEqual(narrow,{oneColumn:true,fits:true});
+  await page.setViewportSize({width:1024,height:800});
+  console.log('PASS layout spacing, contrast, keyboard, carousel and narrow viewport');
+}
+
 let browser;
+let previousVersion;
 try {
   run('--from-default-profile','web','--dump-config');
   await mkdir(fixtureDir,{recursive:true});
@@ -171,15 +255,17 @@ try {
   });
   if (packed && previous) {
     add(previous);
-    assert.equal((await installedManifest()).version,'0.2.1');
+    previousVersion=(await installedManifest()).version;
+    assert.ok(previousVersion);
     await configure(true);
-    await probe(browser,'baseline');
+    await probe(browser,'baseline',previousVersion);
   }
   if (packed) add(packed);
   const version=(await installedManifest()).version;
   assert.ok(version);
+  if (previousVersion) assert.notEqual(version,previousVersion);
   await configure(true);
-  await probe(browser,version==='0.2.1'?'baseline':'preview');
+  await probe(browser,version==='0.2.1'?'baseline':'preview',version);
   if (packed && previous) {
     await configure(false);
     manage('remove',pluginName);
@@ -187,9 +273,9 @@ try {
     await assert.rejects(installedManifest(),{code:'ENOENT'});
     await probe(browser,'uninstalled');
     add(previous);
-    assert.equal((await installedManifest()).version,'0.2.1');
+    assert.equal((await installedManifest()).version,previousVersion);
     await configure(true);
-    await probe(browser,'rollback');
+    await probe(browser,'rollback',previousVersion);
   }
 } finally {
   await browser?.close();

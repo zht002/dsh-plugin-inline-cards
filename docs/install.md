@@ -5,7 +5,7 @@
 准备下载或构建的 `.tgz` 和同名 `.sha256` 文件。可使用 `Get-FileHash -Algorithm SHA256 <路径>` 对照校验值。
 
 ```powershell
-dsh plugin --profile desktop add "file:C:/你的路径/dsh-plugin-inline-cards-0.3.0-preview.2.tgz"
+dsh plugin --profile desktop add "file:C:/你的路径/dsh-plugin-inline-cards-0.3.0-preview.3.tgz"
 ```
 
 检查 `%USERPROFILE%\.dsh\profiles\desktop\package.json` 中的 `dsh.profile.bundles` 包含 `dsh-plugin-inline-cards`。如果使用自定义 DSH_HOME，路径以其为根。退出后重新打开 DSH，使用一个带 `form` 的回复检查控件。

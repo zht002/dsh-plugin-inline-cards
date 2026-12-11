@@ -5,9 +5,13 @@ let count = 0;
 function check(condition) { assert.ok(condition); count++; }
 for (const name of ['grid','row','column','accordion','carousel','card-group','divider','spacer']) {
   const tree = ui.fence(name,{children:['第一项','第二项'],theme:'dark'})();
-  check(tree.type === 'div' && tree.props.style.colorScheme === 'dark');
+  check(tree.type === 'div' && tree.props['data-layout-theme'] === 'dark' && tree.props['data-layout-kind'] === name);
 }
 check(text(ui.fence('grid',{children:[{type:'script'}]})()).includes('未知布局类型'));
+const titledLayout = ui.fence('accordion',{children:[{title:'标题',text:'内容'}]})();
+check(walk(titledLayout).some(item=>item.type==='summary' && text(item)==='标题'));
+check(text(titledLayout).match(/标题/g)?.length===1);
+check(text(ui.fence('carousel',{title:'操作步骤',text:'逐项查看',children:['第一页']})()).includes('操作步骤 逐项查看'));
 const make = ui.fence('form',{widgets:[{type:'number',id:'n',label:'数量',required:true,min:1,max:9},
   {type:'switch',id:'on',label:'开关'}, {type:'select',id:'path',label:'路径',options:['甲','乙']}]});
 let card = make();

@@ -3,9 +3,9 @@
 | 检查 | 结果 |
 | --- | --- |
 | v0.2.1 基线 | 10 套测试，154 条断言。 |
-| 预览版单元与契约测试 | 15 套测试，275 条断言。包含原有九类围栏、注册校验、状态隔离和迁移、恶意输入、URL 与 SVG、超量降级。 |
+| 预览版单元与契约测试 | 15 套测试，278 条断言。包含原有九类围栏、注册校验、状态隔离和迁移、恶意输入、URL 与 SVG、超量降级。 |
 | 浏览器 Bundle | 构建结果与提交的入口一致。校验 `package.json`、`cordis.patch.yml`，并逐字节确认归档内入口和许可证。 |
-| 真实宿主 | DeepSeek Harness Desktop 0.2.2-rc.5 携带的 Web runtime，使用本地离线模型与 Edge。验证九种旧围栏及新版样例、同内容卡片隔离、图片按需加载、窄窗口和 SVG 导出。 |
+| 真实宿主 | DeepSeek Harness Desktop 0.2.2-rc.5 携带的 Web runtime，使用本地离线模型与 Edge。验证九种旧围栏及新版样例、同内容卡片隔离、图片按需加载、SVG 导出、320 px 窄窗口、浅色和深色下的文本对比度，以及折叠面板的键盘操作。 |
 | 实际包操作 | 使用 DSH 自带 CLI，在同一测试 profile 完成 v0.2.1 安装、预览版升级、卸载与 v0.2.1 回滚，逐次重新启动宿主并验证渲染。 |
 
 ```powershell
@@ -16,7 +16,7 @@ npm run build:check
 npm run package
 
 $env:INLINE_BASELINE_TGZ = 'C:/安装包/dsh-plugin-inline-cards-0.2.1.tgz'
-$env:INLINE_PACKAGE_TGZ = (Resolve-Path '.tmp/release/dsh-plugin-inline-cards-0.3.0-preview.2.tgz').Path
+$env:INLINE_PACKAGE_TGZ = (Resolve-Path '.tmp/release/dsh-plugin-inline-cards-0.3.0-preview.3.tgz').Path
 npm run test:host
 ```
 

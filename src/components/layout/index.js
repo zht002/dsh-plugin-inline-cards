@@ -2,13 +2,10 @@ import React from 'react';
 import { parseJsonObject } from '../../core/parser.js';
 import { isRecord } from '../../core/security.js';
 import { errBox } from '../../core/error.js';
-import { themeStyle } from '../../themes/theme.js';
 
 const h = React.createElement;
 const types = new Set(['grid','row','column','accordion','carousel','card-group','divider','spacer','text']);
 const label = (value, fallback = '') => typeof value === 'string' ? value.slice(0, 4096) : fallback;
-const container = { padding:'var(--ic-gap)', borderRadius:'var(--ic-radius)', minWidth:0, overflowWrap:'anywhere', font:'var(--ic-font)' };
-const gap = 'var(--ic-gap)';
 export function validateLayout(spec, kind) {
   let count = 0;
   function visit(input, depth, fallback) {
@@ -32,36 +29,42 @@ export function validateLayout(spec, kind) {
 function Carousel({ children }) {
   const [index, setIndex] = React.useState(0);
   if (!children.length) return h('p', null, '暂无内容');
-  return h('section', {'aria-label':'轮播内容'}, children[index], h('div', {style:{display:'flex',gap,alignItems:'center'}},
-    h('button',{type:'button',disabled:index === 0,onClick:()=>setIndex(index - 1)},'上一项'),
-    h('span',{'aria-live':'polite'},(index + 1) + ' / ' + children.length),
-    h('button',{type:'button',disabled:index === children.length - 1,onClick:()=>setIndex(index + 1)},'下一项')));
+  const page = Math.min(index, children.length - 1);
+  return h('section', {'aria-label':'轮播内容'},
+    h('div',{className:'dshic-layout-slide'},children[page]),
+    h('div',{className:'dshic-layout-controls'},
+      h('button',{type:'button',disabled:page === 0,onClick:()=>setIndex(page - 1)},'上一项'),
+      h('span',{'aria-live':'polite','aria-atomic':true},(page + 1) + ' / ' + children.length),
+      h('button',{type:'button',disabled:page === children.length - 1,onClick:()=>setIndex(page + 1)},'下一项')));
 }
-function view(node, key) {
-  const kids = node.children.map((child,index) => view(child,key + '.' + index));
-  const title = node.title ? h('strong',null,node.title) : null;
+
+function view(node, key, showTitle = true) {
+  const title = showTitle && node.title ? h('strong',{className:'dshic-layout-title'},node.title) : null;
+  const body = node.text ? h('div',{className:'dshic-layout-text'},node.text) : null;
+  const kids = node.children.map((child,index) => view(child,index,node.type !== 'accordion'));
+  const box = {key,className:'dshic-layout-content'};
   switch (node.type) {
-    case 'divider': return h('hr',{key,style:{border:0,borderTop:'1px solid var(--ic-border)'}});
+    case 'divider': return h('hr',{key,className:'dshic-layout-divider'});
     case 'spacer': return h('div',{key,'aria-hidden':true,style:{height:node.size}});
-    case 'text': return h('div',{key,style:{whiteSpace:'pre-wrap'}},title,node.text,kids);
-    case 'accordion': return h('div',{key},title,node.text,kids.map((child,i)=>h('details',{key:i},
-      h('summary',null,node.children[i].title || '第 ' + (i + 1) + ' 项'),child)));
-    case 'carousel': return h(Carousel,{key},kids);
+    case 'text': return h('div',box,title,body,kids);
+    case 'accordion': return h('div',box,title,body,
+      h('div',{className:'dshic-layout-accordion'},kids.map((child,i)=>h('details',{key:i},
+        h('summary',null,node.children[i].title || '第 ' + (i + 1) + ' 项'),
+        h('div',{className:'dshic-layout-details'},child)))));
+    case 'carousel': return h('div',box,title,body,h(Carousel,null,kids));
     default: {
-      const grid = node.type === 'grid' || node.type === 'card-group';
-      const layout = grid
-        ? {display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,max(10rem,calc((100% - 60px) / ' + node.columns + '))),1fr))'}
-        : {display:'flex', flexDirection:node.type === 'row' ? 'row' : 'column', flexWrap:'wrap'};
-      return h('section',{key},title,node.text,h('div',{style:{...layout,gap}},kids.map((child,i)=>h('div',{
-        key:i,style:node.type === 'card-group' ? {...container,border:'1px solid var(--ic-border)'} : {minWidth:0,maxWidth:'100%'},
-      },child))));
+      return h('div',box,title,body,kids.length > 0 && h('div',{
+        className:'dshic-layout-items','data-layout-items':node.type,style:{'--dshic-columns':node.columns},
+      },kids.map((child,i)=>h('div',{key:i,className:'dshic-layout-item'},child))));
     }
   }
 }
 export function Layout({ code, lang }) {
   try {
     const spec = validateLayout(parseJsonObject(code),lang);
-    return h('div',{style:{...container,...themeStyle(spec.theme)}},view(spec,'root'));
+    return h('div',{
+      className:'dshic-layout','data-layout-kind':spec.type,'data-layout-theme':spec.theme,
+    },view(spec,'root'));
   } catch (error) { return errBox('布局输入无效',error.message); }
 }
 export const layoutNames = [...types].filter(type => type !== 'text');

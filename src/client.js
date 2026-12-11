@@ -6,6 +6,7 @@ import { DataTable } from './components/display/table.js';
 import { TabsView, Timeline, Callout } from './components/display/text.js';
 import { FenceLayer } from './core/renderer.js';
 import { FenceBoundary } from './core/error.js';
+import { layoutStyles } from './components/layout/styles.js';
 export const inject = ['slots'];
 var STYLE_ID = 'dsh-inline-cards-code-font';
 
@@ -19,6 +20,7 @@ export function installCodeFont() {
     el.textContent = [
       '[class*="_markdown_"] pre,[data-markdown-variant] pre{font-size:1em !important;line-height:1.68 !important}',
       '[class*="_markdown_"] pre code{font-size:inherit !important}',
+      layoutStyles,
     ].join('');
     document.head.appendChild(el);
     return function () { try { el.remove(); } catch (e) {} };

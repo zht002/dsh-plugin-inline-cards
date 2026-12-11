@@ -8361,8 +8361,6 @@ var import_react13 = __toESM(require("react"), 1);
 var h6 = import_react13.default.createElement;
 var types = /* @__PURE__ */ new Set(["grid", "row", "column", "accordion", "carousel", "card-group", "divider", "spacer", "text"]);
 var label2 = (value, fallback = "") => typeof value === "string" ? value.slice(0, 4096) : fallback;
-var container = { padding: "var(--ic-gap)", borderRadius: "var(--ic-radius)", minWidth: 0, overflowWrap: "anywhere", font: "var(--ic-font)" };
-var gap = "var(--ic-gap)";
 function validateLayout(spec, kind) {
   let count = 0;
   function visit3(input, depth, fallback) {
@@ -8387,47 +8385,64 @@ function validateLayout(spec, kind) {
 function Carousel({ children }) {
   const [index, setIndex] = import_react13.default.useState(0);
   if (!children.length) return h6("p", null, "\u6682\u65E0\u5185\u5BB9");
-  return h6("section", { "aria-label": "\u8F6E\u64AD\u5185\u5BB9" }, children[index], h6(
-    "div",
-    { style: { display: "flex", gap, alignItems: "center" } },
-    h6("button", { type: "button", disabled: index === 0, onClick: () => setIndex(index - 1) }, "\u4E0A\u4E00\u9879"),
-    h6("span", { "aria-live": "polite" }, index + 1 + " / " + children.length),
-    h6("button", { type: "button", disabled: index === children.length - 1, onClick: () => setIndex(index + 1) }, "\u4E0B\u4E00\u9879")
-  ));
+  const page = Math.min(index, children.length - 1);
+  return h6(
+    "section",
+    { "aria-label": "\u8F6E\u64AD\u5185\u5BB9" },
+    h6("div", { className: "dshic-layout-slide" }, children[page]),
+    h6(
+      "div",
+      { className: "dshic-layout-controls" },
+      h6("button", { type: "button", disabled: page === 0, onClick: () => setIndex(page - 1) }, "\u4E0A\u4E00\u9879"),
+      h6("span", { "aria-live": "polite", "aria-atomic": true }, page + 1 + " / " + children.length),
+      h6("button", { type: "button", disabled: page === children.length - 1, onClick: () => setIndex(page + 1) }, "\u4E0B\u4E00\u9879")
+    )
+  );
 }
-function view(node, key) {
-  const kids = node.children.map((child, index) => view(child, key + "." + index));
-  const title = node.title ? h6("strong", null, node.title) : null;
+function view(node, key, showTitle = true) {
+  const title = showTitle && node.title ? h6("strong", { className: "dshic-layout-title" }, node.title) : null;
+  const body = node.text ? h6("div", { className: "dshic-layout-text" }, node.text) : null;
+  const kids = node.children.map((child, index) => view(child, index, node.type !== "accordion"));
+  const box = { key, className: "dshic-layout-content" };
   switch (node.type) {
     case "divider":
-      return h6("hr", { key, style: { border: 0, borderTop: "1px solid var(--ic-border)" } });
+      return h6("hr", { key, className: "dshic-layout-divider" });
     case "spacer":
       return h6("div", { key, "aria-hidden": true, style: { height: node.size } });
     case "text":
-      return h6("div", { key, style: { whiteSpace: "pre-wrap" } }, title, node.text, kids);
+      return h6("div", box, title, body, kids);
     case "accordion":
-      return h6("div", { key }, title, node.text, kids.map((child, i) => h6(
-        "details",
-        { key: i },
-        h6("summary", null, node.children[i].title || "\u7B2C " + (i + 1) + " \u9879"),
-        child
-      )));
+      return h6(
+        "div",
+        box,
+        title,
+        body,
+        h6("div", { className: "dshic-layout-accordion" }, kids.map((child, i) => h6(
+          "details",
+          { key: i },
+          h6("summary", null, node.children[i].title || "\u7B2C " + (i + 1) + " \u9879"),
+          h6("div", { className: "dshic-layout-details" }, child)
+        )))
+      );
     case "carousel":
-      return h6(Carousel, { key }, kids);
+      return h6("div", box, title, body, h6(Carousel, null, kids));
     default: {
-      const grid2 = node.type === "grid" || node.type === "card-group";
-      const layout = grid2 ? { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,max(10rem,calc((100% - 60px) / " + node.columns + "))),1fr))" } : { display: "flex", flexDirection: node.type === "row" ? "row" : "column", flexWrap: "wrap" };
-      return h6("section", { key }, title, node.text, h6("div", { style: { ...layout, gap } }, kids.map((child, i) => h6("div", {
-        key: i,
-        style: node.type === "card-group" ? { ...container, border: "1px solid var(--ic-border)" } : { minWidth: 0, maxWidth: "100%" }
-      }, child))));
+      return h6("div", box, title, body, kids.length > 0 && h6("div", {
+        className: "dshic-layout-items",
+        "data-layout-items": node.type,
+        style: { "--dshic-columns": node.columns }
+      }, kids.map((child, i) => h6("div", { key: i, className: "dshic-layout-item" }, child))));
     }
   }
 }
 function Layout({ code, lang }) {
   try {
     const spec = validateLayout(parseJsonObject(code), lang);
-    return h6("div", { style: { ...container, ...themeStyle(spec.theme) } }, view(spec, "root"));
+    return h6("div", {
+      className: "dshic-layout",
+      "data-layout-kind": spec.type,
+      "data-layout-theme": spec.theme
+    }, view(spec, "root"));
   } catch (error) {
     return errBox("\u5E03\u5C40\u8F93\u5165\u65E0\u6548", error.message);
   }
@@ -8584,6 +8599,130 @@ function FenceLayer(props) {
   );
 }
 
+// src/components/layout/styles.js
+var layoutStyles = `
+.dshic-layout {
+  color-scheme: light;
+  --dshic-surface: light-dark(#f1f4f9,#1d2534);
+  --dshic-tile: light-dark(#fff,#273243);
+  --dshic-edge: light-dark(#d4dce8,#414d60);
+  --dshic-muted: light-dark(#52647b,#acbbcf);
+  --dshic-accent: light-dark(#285d9e,#9cc6ff);
+  --dshic-gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  margin-block: 0.65em;
+  padding: 14px;
+  border: 1px solid var(--dshic-edge);
+  border-radius: 14px;
+  background: var(--dshic-surface);
+  background: color-mix(in srgb, var(--dshic-surface) 88%, var(--dsw-alias-bg-module-platform, var(--dshic-surface)));
+  color: light-dark(#223047,#edf2fa);
+  line-height: 1.55;
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+body[data-ds-dark-theme] .dshic-layout[data-layout-theme="auto"],
+.dshic-layout[data-layout-theme="dark"] { color-scheme: dark; }
+.dshic-layout[data-layout-theme="light"] { color-scheme: light; }
+
+.dshic-layout:is([data-layout-kind="divider"],[data-layout-kind="spacer"]) {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.dshic-layout[data-layout-kind="spacer"] { margin: 0; }
+.dshic-layout .dshic-layout-divider {
+  margin: 0;
+  border: 0;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+}
+.dshic-layout[data-layout-kind="divider"] .dshic-layout-divider {
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.dshic-layout-content { display: grid; min-width: 0; gap: 8px; }
+.dshic-layout-title { display: block; font-weight: 650; }
+.dshic-layout-text { min-width: 0; white-space: pre-wrap; }
+.dshic-layout-items { display: grid; min-width: 0; gap: var(--dshic-gap); }
+.dshic-layout-items:is([data-layout-items="grid"],[data-layout-items="card-group"]) {
+  --dshic-column: calc((100% - (var(--dshic-columns) - 1) * var(--dshic-gap)) / var(--dshic-columns));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(9rem, var(--dshic-column))), 1fr));
+}
+.dshic-layout-items[data-layout-items="row"] { display: flex; flex-wrap: wrap; }
+.dshic-layout-items[data-layout-items="row"] > .dshic-layout-item { flex: 1 1 9rem; }
+.dshic-layout-items[data-layout-items="column"] { gap: 0; }
+.dshic-layout-item { min-width: 0; max-width: 100%; }
+.dshic-layout-items:not([data-layout-items="column"]) > .dshic-layout-item,
+.dshic-layout-slide {
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--dshic-edge);
+  border-radius: 9px;
+  background: var(--dshic-tile);
+}
+.dshic-layout-items[data-layout-items="card-group"] > .dshic-layout-item { padding: 14px; }
+.dshic-layout-items[data-layout-items="column"] > .dshic-layout-item { padding: 8px 4px; }
+.dshic-layout-items[data-layout-items="column"] > .dshic-layout-item + .dshic-layout-item {
+  border-block-start: 1px solid var(--dshic-edge);
+}
+
+.dshic-layout-accordion { display: grid; gap: 7px; min-width: 0; }
+.dshic-layout .dshic-layout-accordion > details {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--dshic-edge);
+  border-radius: 9px;
+  background: var(--dshic-tile);
+}
+.dshic-layout .dshic-layout-accordion > details > summary {
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.dshic-layout .dshic-layout-accordion > details > summary::marker { color: var(--dshic-accent); }
+.dshic-layout .dshic-layout-details { padding: 10px 12px; border-block-start: 1px solid var(--dshic-edge); }
+
+.dshic-layout-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px 12px;
+  margin-block-start: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.dshic-layout-controls > span { color: var(--dshic-muted); }
+.dshic-layout .dshic-layout-controls > button {
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid var(--dshic-edge);
+  border-radius: 8px;
+  background: var(--dshic-tile);
+  color: inherit;
+  font: inherit;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.dshic-layout .dshic-layout-controls > button:disabled {
+  background: transparent;
+  color: var(--dshic-muted);
+  cursor: default;
+}
+.dshic-layout .dshic-layout-controls > button:enabled:hover,
+.dshic-layout .dshic-layout-accordion > details > summary:hover {
+  background: color-mix(in srgb, var(--dshic-tile) 90%, var(--dshic-accent));
+}
+.dshic-layout .dshic-layout-controls > button:focus-visible,
+.dshic-layout .dshic-layout-accordion > details > summary:focus-visible {
+  outline: 2px solid var(--dshic-accent);
+  outline-offset: 2px;
+}
+`;
+
 // src/client.js
 var inject = ["slots"];
 var STYLE_ID = "dsh-inline-cards-code-font";
@@ -8598,7 +8737,8 @@ function installCodeFont() {
     el.id = STYLE_ID;
     el.textContent = [
       '[class*="_markdown_"] pre,[data-markdown-variant] pre{font-size:1em !important;line-height:1.68 !important}',
-      '[class*="_markdown_"] pre code{font-size:inherit !important}'
+      '[class*="_markdown_"] pre code{font-size:inherit !important}',
+      layoutStyles
     ].join("");
     document.head.appendChild(el);
     return function() {
