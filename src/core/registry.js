@@ -1,3 +1,4 @@
+import { DeveloperViewer, developerNames } from '../components/developer/viewer.js';
 import { EngineeringDiagram, engineeringNames } from '../components/diagrams/engineering.js';
 import { InlineCard } from '../components/input/card.js';
 import { extraCharts } from '../components/charts/extra.js';
@@ -49,3 +50,4 @@ for (const name of layoutNames) registerFence(name,Layout,json);
 for (const name of ['metric','metrics','progress','status','key-value']) registerFence(name,Structured,json);
 for (const name of ['media','image','video','audio']) registerFence(name,Media,json);
 for (const name of engineeringNames) registerFence(name,EngineeringDiagram,json);
+for (const name of developerNames) registerFence(name,DeveloperViewer);
