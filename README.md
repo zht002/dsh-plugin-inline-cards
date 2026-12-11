@@ -1,5 +1,9 @@
 # dsh-plugin-inline-cards
 
+把回复正文里的 markdown 围栏渲染成可交互组件：`card` 交互表单、`chart` 图表、`flow` / `mermaid` 流程图、`tree` 结构树、`tabs` 标签页、`timeline` 时间线、`callout` 提示框、`data` 数据表。
+
+仓库：<https://github.com/zht002/dsh-plugin-inline-cards>　安装包：releases 里的 `dsh-plugin-inline-cards-0.2.0.tgz`
+
 回复正文里的 `card` 围栏 → 可交互卡片。位置由 markdown 决定，和图片一样内联。
 
 ## 用法
