@@ -1,8 +1,10 @@
 import React from 'react';
 import { S } from '../../themes/tokens.js';
 import { errBox } from '../../core/error.js';
-import { LIMITS } from '../../core/security.js';
-import { parseJsonObject, expandAliases } from '../../core/parser.js';
+import { LIMITS, isRecord } from '../../core/security.js';
+import { parseJsonObject } from '../../core/parser.js';
+import { extraCharts, renderExtra } from './extra.js';
+import { svgDownload } from '../../utils/dom.js';
 var PALETTE = ['rgba(76,141,255,.85)', 'rgba(62,207,142,.85)', 'rgba(201,134,26,.85)', 'rgba(214,83,79,.85)', 'rgba(150,110,220,.85)', 'rgba(80,180,200,.85)'];
 
 function arcPath(cx, cy, r, a0, a1) {
@@ -19,42 +21,50 @@ function measurePx(str, fontSize) {
 }
 
 export function Chart(props) {
+  const [hover, setHover] = React.useState(null);
   var spec = parseJsonObject(props && typeof props.code === 'string' ? props.code : '');
-  if (!spec) return errBox('chart 需要 JSON', '{"type":"bar|line|pie","labels":["A","B"],"series":[{"name":"x","values":[1,2]}]}');
-  var type = spec.type === 'line' || spec.type === 'pie' ? spec.type : 'bar';
-  var labels = Array.isArray(spec.labels) ? spec.labels.map(String) : [];
-  var seriesIn = Array.isArray(spec.series) && spec.series.length ? spec.series : [{ name: spec.name || '', values: spec.values || [] }];
-  var raw = seriesIn.map(function (x) {
-    if (!x || typeof x !== 'object') return x;
-    return {
-      name: x.name !== undefined ? x.name : (x.n !== undefined ? x.n : ''),
-      values: Array.isArray(x.values) ? x.values : (Array.isArray(x.v) ? x.v : []),
-    };
-  });
-  var series = raw.filter(function (s) { return s && Array.isArray(s.values); }).map(function (s) {
-    return { name: String(s.name || ''), values: s.values.map(function (v) { return Number(v) || 0; }) };
-  });
-  if (!labels.length || !series.length) return errBox('chart 数据为空', '需要 labels 与 series[].values');
-  var totalPoints = 0;
-  series.forEach(function (x) { totalPoints += x.values.length; });
-  if (totalPoints > LIMITS.chartPoints) return errBox('chart 数据点超限', totalPoints + ' 点，上限 ' + LIMITS.chartPoints);
+  if (!isRecord(spec)) return errBox('chart 需要 JSON', '{"type":"bar|line|pie","labels":["A","B"],"series":[{"name":"x","values":[1,2]}]}');
+  const requested = props.lang === 'chart' || !props.lang ? spec.type : props.lang;
+  if (extraCharts.includes(requested)) return renderExtra(requested, spec);
+  const type = requested === 'line' || requested === 'pie' ? requested : 'bar';
+  const label = value => ['string','number','boolean'].includes(typeof value) ? String(value).slice(0, 80) : '';
+  const labels = Array.isArray(spec.labels) ? spec.labels.map(label) : [];
+  const seriesIn = Array.isArray(spec.series) && spec.series.length ? spec.series : [{ name: spec.name || '', values: spec.values || [] }];
+  if (labels.length > LIMITS.chartPoints || seriesIn.length > 24) return errBox('chart 数据点超限', '系列最多 24 个');
+  const series = [];
+  let totalPoints = 0;
+  for (const item of seriesIn) {
+    if (!isRecord(item)) continue;
+    const values = item.values ?? item.v ?? [];
+    if (!Array.isArray(values)) continue;
+    totalPoints += values.length;
+    if (totalPoints > LIMITS.chartPoints) return errBox('chart 数据点超限', totalPoints + ' 点，上限 ' + LIMITS.chartPoints);
+    const numeric = values.map(value => typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN);
+    if (!numeric.every(Number.isFinite)) return errBox('chart 数据无效', '数值必须有限');
+    series.push({name: label(item.name ?? item.n), values: numeric});
+  }
+  if (!labels.length || !totalPoints) return errBox('chart 数据为空', '需要 labels 与 series[].values');
+  const title = label(spec.title);
+  const labelCount = Math.max(labels.length, ...series.map(item => item.values.length));
 
-  var hoverPair = React.useState(null);
-  var hover = hoverPair[0];
-  var setHover = hoverPair[1];
-
-  var W = Math.max(380, Math.min(920, labels.length * 72 + 80));
+  var W = Math.max(380, Math.min(920, labelCount * 72 + 80));
   var H = 250;
   var padL = 46, padR = 18, padB = 40, padT = (series.length > 1 || series[0].name) ? 40 : 24;
   var innerW = W - padL - padR, innerH = H - padT - padB;
-  var maxV = 1;
-  series.forEach(function (s) { s.values.forEach(function (v) { if (v > maxV) maxV = v; }); });
+  const all = series.flatMap(item => item.values);
+  const magnitude = Math.max(1, ...all.map(Math.abs));
+  const range = all.map(value => value / magnitude);
+  const minV = Math.min(0, ...range);
+  const maxV = Math.max(0, ...range);
+  const top = maxV === minV ? 1 : maxV;
+  const yOf = value => padT + (top - value / magnitude) / (top - minV) * innerH;
+  const zero = yOf(0);
   var kids = [];
   var head = [];
-  if (spec.title) head.push(React.createElement('div', { key: 't', style: { fontSize: '0.95em', opacity: 0.7, marginBottom: '6px' } }, spec.title));
+  if (title) head.push(React.createElement('div', { key: 't', style: { fontSize: '0.95em', opacity: 0.7, marginBottom: '6px' } }, title));
 
   function tipText(label, name, value) {
-    return label + '：' + value + (name && series.length > 1 ? '（' + name + '）' : '');
+    return (label ?? ('')) + '：' + value + (name && series.length > 1 ? '（' + name + '）' : '');
   }
   function isHot(si, i) { return hover && hover.si === si && hover.i === i; }
   function show(si, i, x, y, text) { setHover({ si: si, i: i, x: x, y: y, text: text }); }
@@ -79,13 +89,13 @@ export function Chart(props) {
 
   if (type === 'pie') {
     var vals = series[0].values;
-    var total = 0;
-    vals.forEach(function (v) { total += Math.abs(v); });
-    if (!total) total = 1;
+    const total = vals.reduce((sum, value) => sum + Math.abs(value / magnitude), 0);
+    if (!total) return errBox('chart 数据为空', '饼图需要非零数值');
     var cx = W / 2, cy = padT + innerH / 2, r = Math.min(W / 2 - 40, innerH / 2 - 6);
     var a = -Math.PI / 2;
     vals.forEach(function (v, i) {
-      var frac = Math.abs(v) / total;
+      var frac = Math.abs(v / magnitude) / total;
+      if (!frac) return;
       var a1 = a + frac * Math.PI * 2;
       var color = PALETTE[i % PALETTE.length];
       var mid = (a + a1) / 2;
@@ -97,11 +107,11 @@ export function Chart(props) {
         fill: color,
         fillOpacity: isHot(0, i) ? 1 : (hover ? 0.55 : 1),
       }, hotProps(0, i, tx, ty, text, color));
-      if (vals.length === 1) kids.push(React.createElement('circle', Object.assign({ cx: cx, cy: cy, r: r }, common)));
+      if (frac >= 1) kids.push(React.createElement('circle', Object.assign({ cx: cx, cy: cy, r: r }, common)));
       else kids.push(React.createElement('path', Object.assign({ d: arcPath(cx, cy, r, a, a1) }, common)));
       a = a1;
     });
-    labels.forEach(function (lb, i) {
+    labels.slice(0,11).forEach(function (lb, i) {
       kids.push(React.createElement('text', {
         key: 'pl' + i, x: 8, y: padT + i * 18, fontSize: 13, fill: 'currentColor', dominantBaseline: 'middle',
       }, '■ ' + lb + '  ' + (vals[i] != null ? vals[i] : '')));
@@ -112,42 +122,45 @@ export function Chart(props) {
       kids.push(React.createElement('line', { key: 'gl' + g, x1: padL, y1: gy, x2: W - padR, y2: gy, stroke: 'rgba(127,127,127,.18)', strokeWidth: 1 }));
       kids.push(React.createElement('text', {
         key: 'gt' + g, x: padL - 8, y: gy, fontSize: 12, fill: 'currentColor', opacity: 0.5, textAnchor: 'end', dominantBaseline: 'middle',
-      }, String(Math.round(maxV * (1 - g / 3) * 100) / 100)));
+      }, String(Number(((minV * (g / 3) + top * (1 - g / 3)) * magnitude).toPrecision(4)))));
     }
-    var band = innerW / labels.length;
+    kids.push(React.createElement('line',{key:'zero',x1:padL,y1:zero,x2:W-padR,y2:zero,stroke:'currentColor',opacity:0.35}));
+    var band = innerW / labelCount;
     labels.forEach(function (lb, i) {
+      if (labelCount > 12 && i % Math.ceil(labelCount / 12)) return;
       kids.push(React.createElement('text', {
         key: 'lx' + i, x: padL + band * (i + 0.5), y: padT + innerH + 16,
         fontSize: 12.5, fill: 'currentColor', opacity: hover && hover.i === i ? 1 : 0.62, textAnchor: 'middle',
-      }, lb));
+      }, lb.slice(0,12)));
     });
 
     if (type === 'bar') {
       var groupW = Math.min(36, band * 0.68);
-      var barW = Math.max(3, groupW / series.length);
+      var barW = groupW / series.length;
       series.forEach(function (s, si) {
         s.values.forEach(function (v, i) {
-          var h = Math.max(0, (Math.abs(v) / maxV) * innerH);
+          var y = yOf(v);
+          var h = Math.abs(y - zero);
           var x = padL + band * i + (band - groupW) / 2 + barW * si;
-          var w = Math.max(2, barW - 2);
-          var text = tipText(labels[i], s.name, v);
+          var w = barW * 0.83;
+          var text = tipText(labels[i] ?? String(i + 1), s.name, v);
           kids.push(React.createElement('rect', Object.assign({
-            key: 'b' + si + '_' + i, x: x, y: padT + innerH - h, width: w, height: h, rx: 2,
+            key: 'b' + si + '_' + i, x: x, y: Math.min(y, zero), width: w, height: h, rx: 2,
             fill: PALETTE[si % PALETTE.length],
             fillOpacity: hover ? (isHot(si, i) ? 1 : 0.5) : 0.9,
-          }, hotProps(si, i, x + w / 2, padT + innerH - h, text, PALETTE[si % PALETTE.length]))));
+          }, hotProps(si, i, x + w / 2, y, text, PALETTE[si % PALETTE.length]))));
         });
       });
     } else {
       series.forEach(function (s, si) {
         var pts = s.values.map(function (v, i) {
-          return (padL + band * (i + 0.5)) + ',' + (padT + innerH - (Math.abs(v) / maxV) * innerH);
+          return (padL + band * (i + 0.5)) + ',' + yOf(v);
         }).join(' ');
         kids.push(React.createElement('polyline', { key: 'ln' + si, points: pts, fill: 'none', stroke: PALETTE[si % PALETTE.length], strokeWidth: 2 }));
         s.values.forEach(function (v, i) {
           var px = padL + band * (i + 0.5);
-          var py = padT + innerH - (Math.abs(v) / maxV) * innerH;
-          var text = tipText(labels[i], s.name, v);
+          var py = yOf(v);
+          var text = tipText(labels[i] ?? String(i + 1), s.name, v);
           kids.push(React.createElement('circle', Object.assign({
             key: 'cp' + si + '_' + i, cx: px, cy: py, r: isHot(si, i) ? 4.5 : 3,
             fill: PALETTE[si % PALETTE.length],
@@ -167,7 +180,8 @@ export function Chart(props) {
   }
 
   if (hover) {
-    var tw = measurePx(hover.text, 13) + 18;
+    const tooltip = hover.text.slice(0, 32);
+    var tw = Math.min(W - 8, measurePx(tooltip, 13) + 18);
     var bx = Math.min(Math.max(hover.x - tw / 2, 4), W - tw - 4);
     var by = Math.max(hover.y - 34, 4);
     kids.push(React.createElement('g', { key: 'tip', 'aria-hidden': true }, [
@@ -175,7 +189,7 @@ export function Chart(props) {
       React.createElement('text', {
         key: 'tx', x: bx + tw / 2, y: by + 12.5, fontSize: 13, fill: '#fff',
         textAnchor: 'middle', dominantBaseline: 'middle',
-      }, hover.text),
+      }, tooltip),
     ]));
   }
 
@@ -183,8 +197,9 @@ export function Chart(props) {
     React.createElement('svg', {
       key: 'svg', viewBox: '0 0 ' + W + ' ' + H, width: '100%',
       style: { maxWidth: W + 'px', height: 'auto', display: 'block', color: 'inherit' },
-      role: 'img', 'aria-label': spec.title || '图表',
+      role: 'img', 'aria-label': title || '图表',
     }, kids),
+    svgDownload(),
   ]));
 }
 

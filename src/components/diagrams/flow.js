@@ -1,31 +1,38 @@
 import React from 'react';
 import { S } from '../../themes/tokens.js';
 import { errBox } from '../../core/error.js';
-import { LIMITS } from '../../core/security.js';
-import { parseJsonObject, expandAliases } from '../../core/parser.js';
-function parseFlowNodes(nodesIn, edgesIn, title) {
-  var byId = {};
-  var nodes = [];
-  (nodesIn || []).forEach(function (raw) {
-    var n = typeof raw === 'string' ? { id: raw, label: raw } : raw;
-    if (!n || n.id == null) return;
-    var id = String(n.id);
-    if (byId[id]) return;
-    byId[id] = { id: id, label: String(n.label != null ? n.label : id), accent: !!n.accent };
-    nodes.push(byId[id]);
-  });
-  var edges = (edgesIn || []).map(function (e) {
-    if (Array.isArray(e)) return { from: String(e[0]), to: String(e[1]), label: e[2] ? String(e[2]) : '' };
-    return { from: String(e.from), to: String(e.to), label: e.label ? String(e.label) : '' };
-  }).filter(function (e) { return e.from && e.to; });
-  edges.forEach(function (e) {
-    [e.from, e.to].forEach(function (id) {
-      if (!byId[id]) { byId[id] = { id: id, label: id, accent: false }; nodes.push(byId[id]); }
-    });
-  });
-  if (!nodes.length) return null;
-  if (nodes.length > LIMITS.flowNodes) return { tooMany: nodes.length };
-  return { title: title || '', nodes: nodes, edges: edges, byId: byId };
+import { LIMITS, isSafeKey } from '../../core/security.js';
+import { parseJsonObject } from '../../core/parser.js';
+const FLOW_EDGES = 400;
+const valueText = (value, fallback = '') => typeof value === 'string' || typeof value === 'number' ? String(value).slice(0, 100) : fallback;
+const nodeId = value => typeof value === 'string' || Number.isFinite(value) ? String(value) : '';
+
+export function parseFlowNodes(nodesIn, edgesIn, title) {
+  if (!Array.isArray(nodesIn) || !Array.isArray(edgesIn)) return null;
+  if (nodesIn.length > LIMITS.flowNodes) return { tooMany: nodesIn.length };
+  if (edgesIn.length > FLOW_EDGES) return { tooManyEdges: edgesIn.length };
+  const byId = Object.create(null);
+  const nodes = [];
+  const edges = [];
+  function put(id, raw) {
+    if (!isSafeKey(id) || byId[id]) return;
+    const item = { id, label: valueText(raw?.label,id), accent: raw?.accent === true,
+      group: valueText(raw?.group), type: valueText(raw?.type) };
+    byId[id] = item;
+    nodes.push(item);
+  }
+  for (const raw of nodesIn) put(nodeId(raw?.id ?? raw), raw);
+  for (const edge of edgesIn) {
+    if (!edge || typeof edge !== 'object') continue;
+    const [from, to, label] = Array.isArray(edge) ? edge : [edge.from, edge.to, edge.label];
+    const a = nodeId(from), b = nodeId(to);
+    if (!isSafeKey(a) || !isSafeKey(b)) continue;
+    put(a);
+    put(b);
+    edges.push({from:a,to:b,label:valueText(label)});
+    if (nodes.length > LIMITS.flowNodes) return { tooMany: nodes.length };
+  }
+  return nodes.length ? {title:valueText(title), nodes, edges, byId} : null;
 }
 
 function parseFlow(text) {
@@ -36,7 +43,7 @@ function parseFlow(text) {
     return parseFlowNodes(j.nodes, j.edges || [], j.title);
   }
   var nodes = [];
-  var byId = {};
+  var byId = Object.create(null);
   var edges = [];
   var title = '';
   text.split('\n').forEach(function (raw) {
@@ -56,16 +63,22 @@ function parseFlow(text) {
 
 function parseMermaid(text) {
   var nodes = [];
-  var byId = {};
+  var byId = Object.create(null);
   var edges = [];
   function ensure(id, label) {
     if (!byId[id]) { byId[id] = { id: id, label: label || id, accent: false }; nodes.push(byId[id]); }
     else if (label) byId[id].label = label;
   }
+  let group = '';
+  const groups = new Map();
   text.split('\n').forEach(function (raw) {
     var line = raw.trim().replace(/;$/, '');
     if (!line) return;
-    if (/^(graph|flowchart|%%|subgraph|end\b|classDef|class\s|style\s|linkStyle|click\s)/i.test(line)) return;
+    const subgraph = line.match(/^subgraph\s+(.+)$/i);
+    if (subgraph) { group = subgraph[1].slice(0, 100); return; }
+    if (/^end$/i.test(line)) { group = ''; return; }
+    if (/^(graph|flowchart|%%|classDef|class\s|style\s|linkStyle|click\s)/i.test(line)) return;
+    if (group) for (const id of line.match(/\b[\w-]+(?=[\[(\{])/g) || []) groups.set(id, group);
     var parts = line.split(/\s*(?:-->|---|==>|-\.->)\s*/);
     if (parts.length >= 2) {
       var prev = null;
@@ -87,38 +100,33 @@ function parseMermaid(text) {
     var only = line.match(/^([\w-]+)\s*(?:\[([^\]]*)\]|\(([^)]*)\)|\{([^}]*)\})$/);
     if (only) ensure(only[1], only[2] || only[3] || only[4] || '');
   });
-  if (!nodes.length) return null;
-  if (nodes.length > LIMITS.flowNodes) return { tooMany: nodes.length };
-  return { title: '', nodes: nodes, edges: edges, byId: byId };
+  return parseFlowNodes(nodes.map(node => ({ ...node, group: groups.get(node.id) })), edges, '');
 }
 
 function layoutFlow(flow) {
   var CH = 13, PAD_X = 26, NODE_H = 40, V_GAP = 54, H_GAP = 26;
   function nodeW(n) {
     var len = 0;
-    for (var i = 0; i < n.label.length; i++) len += n.label.charCodeAt(i) > 255 ? CH : 7;
+    for (var i = 0; i < (n.label.length + (n.group ? n.group.length + 3 : 0)); i++) len += (n.label + n.group).charCodeAt(i) > 255 ? CH : 7;
     return Math.max(96, len + PAD_X * 2);
   }
-  var layer = {};
-  flow.nodes.forEach(function (n) { layer[n.id] = undefined; });
-  var roots = flow.nodes.filter(function (n) {
-    return !flow.edges.some(function (e) { return e.to === n.id; });
-  });
-  if (!roots.length) roots = [flow.nodes[0]];
-  roots.forEach(function (n) { layer[n.id] = 0; });
-  var guard = 0;
-  var changed = true;
-  while (changed && guard++ < 400) {
-    changed = false;
-    flow.nodes.forEach(function (n) { if (layer[n.id] === undefined) { layer[n.id] = 0; changed = true; } });
-    flow.edges.forEach(function (e) {
-      if (layer[e.from] === undefined) return;
-      var want = layer[e.from] + 1;
-      if (layer[e.to] === undefined || layer[e.to] < want) {
-        layer[e.to] = Math.min(want, flow.nodes.length - 1);
-        changed = true;
-      }
-    });
+  const layer = Object.create(null);
+  const indegree = new Map(flow.nodes.map(node => [node.id, 0]));
+  const outgoing = new Map(flow.nodes.map(node => [node.id, []]));
+  for (const edge of flow.edges) {
+    if (edge.from === edge.to) continue;
+    outgoing.get(edge.from).push(edge.to);
+    indegree.set(edge.to, indegree.get(edge.to) + 1);
+  }
+  const queue = flow.nodes.filter(node => indegree.get(node.id) === 0).map(node => node.id);
+  for (const node of flow.nodes) layer[node.id] = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i];
+    for (const next of outgoing.get(id)) {
+      layer[next] = Math.max(layer[next], layer[id] + 1);
+      indegree.set(next, indegree.get(next) - 1);
+      if (indegree.get(next) === 0) queue.push(next);
+    }
   }
   var maxL = 0;
   flow.nodes.forEach(function (n) { if (layer[n.id] > maxL) maxL = layer[n.id]; });
@@ -132,7 +140,7 @@ function layoutFlow(flow) {
   });
   var canvasW = widest + 48;
   var canvasH = (maxL + 1) * NODE_H + maxL * V_GAP + 32;
-  var pos = {};
+  var pos = Object.create(null);
   rows.forEach(function (r, li) {
     var total = 0;
     r.forEach(function (n) { total += nodeW(n) + H_GAP; });
@@ -148,7 +156,7 @@ function layoutFlow(flow) {
   return { rows: rows, pos: pos, w: canvasW, h: canvasH };
 }
 
-function arrowHead(x1, y1, x2, y2, color, size) {
+export function arrowHead(x1, y1, x2, y2, color, size) {
   var dx = x2 - x1, dy = y2 - y1;
   var len = Math.sqrt(dx * dx + dy * dy) || 1;
   var ux = dx / len, uy = dy / len;
@@ -192,7 +200,7 @@ function flowSvg(flow) {
     kids.push(React.createElement('text', {
       key: 'nt' + i, x: p.cx, y: p.cy + 1, fontSize: 14, fill: 'currentColor',
       textAnchor: 'middle', dominantBaseline: 'middle',
-    }, n.label));
+    }, n.group ? n.label + ' · ' + n.group : n.label));
   });
   return {
     box: React.createElement('svg', {
@@ -207,6 +215,7 @@ export function FlowDiagram(props) {
   var flow = parseFlow(props && typeof props.code === 'string' ? props.code : '');
   if (!flow) return errBox('flow 围栏解析失败', 'DSL: a: 文字 / a -> b : 标签；或 JSON {nodes, edges}');
   if (flow.tooMany) return errBox('flow 节点超限', flow.tooMany + ' 个节点，上限 ' + LIMITS.flowNodes);
+  if (flow.tooManyEdges) return errBox('flow 连线超限', '最多 400 条连线');
   var head = [];
   if (flow.title) head.push(React.createElement('div', { key: 't', style: { fontSize: '0.95em', opacity: 0.72, marginBottom: '7px' } }, flow.title));
   return React.createElement('div', { style: S.svgWrap }, head.concat([flowSvg(flow).box]));
@@ -216,6 +225,7 @@ export function MermaidDiagram(props) {
   var flow = parseMermaid(props && typeof props.code === 'string' ? props.code : '');
   if (!flow) return errBox('mermaid 解析失败', '支持 graph/flowchart：A[文字] -->|标签| B[文字]');
   if (flow.tooMany) return errBox('mermaid 节点超限', flow.tooMany + ' 个节点，上限 ' + LIMITS.flowNodes);
+  if (flow.tooManyEdges) return errBox('mermaid 连线超限', '最多 400 条连线');
   return React.createElement('div', { style: S.svgWrap }, [flowSvg(flow).box]);
 }
 
