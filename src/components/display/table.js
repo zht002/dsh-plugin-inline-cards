@@ -36,7 +36,7 @@ function table(spec,columns,rows) {
   };
   var head = React.createElement('thead', { key: 'h' }, [
     React.createElement('tr', { key: 'r' }, columns.map(function (c, i) {
-      return React.createElement('th', { key: 'c' + i, style: cellStyle(i, true) }, c);
+      return React.createElement('th', { key: 'c' + i, scope: 'col', style: cellStyle(i, true) }, c);
     })),
   ]);
   var body = React.createElement('tbody', { key: 'b' }, rows.map(function (r, ri) {
@@ -48,6 +48,6 @@ function table(spec,columns,rows) {
   var head_ = [];
   if (typeof spec.title === 'string' && spec.title) head_.push(React.createElement('div', { key: 't', style: { fontSize: '0.95em', opacity: 0.72, marginBottom: '7px' } }, spec.title));
   return React.createElement('div', { style: S.svgWrap }, head_.concat([
-    React.createElement('table', { key: 'tb', style: S.table }, [head, body]),
+    React.createElement('table', { key: 'tb', style: S.table, 'aria-label': typeof spec.title === 'string' && spec.title ? spec.title : undefined }, [head, body]),
   ]));
 }

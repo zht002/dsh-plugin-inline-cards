@@ -6,6 +6,8 @@ export const layoutStyles = `
   --dshic-edge: light-dark(#d4dce8,#414d60);
   --dshic-muted: light-dark(#52647b,#acbbcf);
   --dshic-accent: light-dark(#285d9e,#9cc6ff);
+  /* 工程图边标签用 var(--dshic-bg) 做描边底色；此前全仓无定义，暗色下会退回浅色 Canvas。 */
+  --dshic-bg: light-dark(#fff,#1d2534);
   --dshic-gap: 10px;
   box-sizing: border-box;
   min-width: 0;

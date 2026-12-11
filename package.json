@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-inline-cards",
-  "version": "0.3.0-preview.6",
+  "version": "0.3.1",
   "private": true,
   "description": "Markdown fence UI for DeepSeek Harness: forms, media, charts, diagrams and developer tools",
   "type": "module",
@@ -11,12 +11,7 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "docs",
-    "CONTRIBUTING.md",
-    "src",
-    "scripts",
-    "tests",
-    "package-lock.json"
+    "docs"
   ],
   "exports": {
     ".": "./index.js",

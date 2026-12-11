@@ -161,8 +161,17 @@ function nativeField(widget, key, value, update, reset) {
     placeholder: widget.placeholder
   };
   switch (widget.type) {
-    case "button":
-      return h("button", { key, type: "button", style: S.btn, onClick: reset }, label3);
+    case "button": {
+      const destructive = widget.action === "reset" || /重置|清除|清空|reset/i.test(label3);
+      return h("button", {
+        key,
+        type: "button",
+        style: destructive ? S.btn : { ...S.btn, opacity: 0.55, cursor: "not-allowed" },
+        onClick: destructive ? reset : void 0,
+        disabled: !destructive,
+        title: destructive ? void 0 : '\u8FD9\u4E2A\u6309\u94AE\u6CA1\u6709\u7ED1\u5B9A\u52A8\u4F5C\uFF0C\u53EA\u6709\u91CD\u7F6E\u7C7B\u6309\u94AE\u53EF\u7528\u3002\u52A0\u4E0A action:"reset" \u624D\u4F1A\u751F\u6548\u3002'
+      }, label3);
+    }
     case "checkbox":
     case "switch":
       return h("input", {
@@ -367,14 +376,17 @@ function validateCard(data) {
   if (card.steps !== void 0 && !Array.isArray(card.steps)) throw Error("steps \u5FC5\u987B\u662F\u6570\u7EC4");
   if (card.steps?.length > LIMITS.cardSteps) throw Error("card \u6B65\u6570\u8D85\u9650");
   if (card.steps?.length) {
+    let total = 0;
     card.steps = card.steps.map((step) => {
       if (!isRecord(step)) throw Error("\u6B65\u9AA4\u5FC5\u987B\u662F\u5BF9\u8C61");
       const item = pick(expandAliases(step), stepFields);
       text(item.title, "title");
       text(item.text, "text");
       item.widgets = widgets(item.widgets);
+      total += item.widgets.length;
       return item;
     });
+    if (total > LIMITS.cardWidgets) throw Error("card \u63A7\u4EF6\u8FC7\u591A");
   } else card.widgets = widgets(card.widgets);
   return card;
 }
@@ -484,7 +496,8 @@ var import_react3 = __toESM(require("react"), 1);
 function parseTabs(text3) {
   var tabs = [];
   var cur = null;
-  text3.split("\n").forEach(function(raw) {
+  var lead = [];
+  text3.split("\n", LIMITS.textRows + 1).forEach(function(raw) {
     var m = raw.match(/^\s*==\s*(.+?)\s*$/);
     if (m) {
       cur = { title: m[1], lines: [] };
@@ -492,7 +505,11 @@ function parseTabs(text3) {
       return;
     }
     if (cur) cur.lines.push(raw);
+    else lead.push(raw);
   });
+  if (lead.some(function(line2) {
+    return line2.trim();
+  }) && tabs.length) tabs[0].lines = lead.concat(tabs[0].lines);
   return tabs.length ? tabs : null;
 }
 function renderLines(text3) {
@@ -635,6 +652,24 @@ function storageKey(identity) {
   if (!ids.every((id) => typeof id === "string" && id.length > 0 && id.length <= 256)) return null;
   return PREFIX + JSON.stringify(ids);
 }
+function keyFor(identity, code) {
+  const key = storageKey(identity);
+  if (key) return key;
+  return PREFIX + "code:" + signature(code);
+}
+function fitRecord(record, limit) {
+  if (JSON.stringify(record).length <= limit) return record;
+  const values = { ...record.values };
+  const keys = Object.keys(values).sort((a, b) => String(values[b]).length - String(values[a]).length);
+  for (const key of keys) {
+    const value = values[key];
+    if (typeof value === "string" && value.length > 64) values[key] = value.slice(0, 64) + "\u2026";
+    else delete values[key];
+    const candidate = { ...record, values };
+    if (JSON.stringify(candidate).length <= limit) return candidate;
+  }
+  return { ...record, values: {} };
+}
 function storage() {
   try {
     return globalThis.localStorage;
@@ -673,7 +708,7 @@ function signature(code) {
   return [code.length, left >>> 0, right >>> 0].join(":");
 }
 function loadCard(identity, code, fields) {
-  const key = storageKey(identity);
+  const key = keyFor(identity, code);
   if (!key) return null;
   try {
     const store = storage(), raw = store?.getItem(key);
@@ -701,22 +736,19 @@ function loadCard(identity, code, fields) {
   }
 }
 function saveCard(identity, code, values, step, done, fields) {
-  const key = storageKey(identity), store = storage();
+  const key = keyFor(identity, code), store = storage();
   if (!key || !store) return;
   try {
     const savedAt = Date.now();
-    const raw = JSON.stringify({ v: STATE_VERSION, savedAt, signature: signature(code), values: filterState(values, fields), step, done });
-    if (raw.length > MAX_RECORD) {
-      store.removeItem(key);
-      return;
-    }
+    const record = { v: STATE_VERSION, savedAt, signature: signature(code), values: filterState(values, fields), step, done };
+    const raw = JSON.stringify(fitRecord(record, MAX_RECORD));
     clean(store, savedAt, key, raw.length);
     store.setItem(key, raw);
   } catch {
   }
 }
-function clearCard(identity) {
-  const key = storageKey(identity);
+function clearCard(identity, code) {
+  const key = keyFor(identity, code);
   if (!key) return;
   try {
     storage()?.removeItem(key);
@@ -749,13 +781,16 @@ function renderWidget(w, key, values, setValue, reset, bindings) {
   } else if (w.type === "radio" || multi) {
     var opts = Array.isArray(w.options) ? w.options : [];
     var chosen = multi ? Array.isArray(value) ? value : [] : value;
-    body.push(import_react4.default.createElement("div", { key: "row", style: S.row }, opts.map(function(o, i) {
+    body.push(import_react4.default.createElement("div", { key: "row", style: S.row, role: multi ? "group" : "radiogroup" }, opts.map(function(o, i) {
       var v = optionValue(o);
       var active = multi ? chosen.indexOf(v) >= 0 : chosen === v;
       return import_react4.default.createElement("button", {
         key: "o" + i,
         type: "button",
         style: active ? S.chipOn : S.chip,
+        role: multi ? void 0 : "radio",
+        "aria-checked": multi ? void 0 : active,
+        "aria-pressed": multi ? active : void 0,
         onClick: function() {
           if (!multi) {
             setValue(id, v);
@@ -782,6 +817,8 @@ function renderWidget(w, key, values, setValue, reset, bindings) {
         max,
         step,
         value: cur,
+        "aria-label": w.label || id,
+        "aria-valuetext": String(cur),
         style: { flex: "1", accentColor: "rgba(76,141,255,.9)" },
         onChange: function(e) {
           setValue(id, Number(e.target.value));
@@ -823,8 +860,9 @@ function renderWidget(w, key, values, setValue, reset, bindings) {
   } else {
     body.push(import_react4.default.createElement("div", { key: "u", style: S.hint }, "\u672A\u77E5\u63A7\u4EF6\u7C7B\u578B: " + String(w.type)));
   }
+  var labelId = "ic-lb-" + key;
   return import_react4.default.createElement("div", { key, style: S.widget }, [
-    import_react4.default.createElement("div", { key: "lb", style: S.label }, w.label || id)
+    import_react4.default.createElement("div", { key: "lb", id: labelId, style: S.label }, w.label || id)
   ].concat(body));
 }
 function summaryRows(data, values) {
@@ -886,7 +924,7 @@ function InlineCard(props) {
     persist(next, idx, done);
   }
   function reset() {
-    clearCard(identity);
+    clearCard(identity, code);
     setValues({});
     setStep(0);
     setDone(false);
@@ -1062,7 +1100,7 @@ function radar(series, labels) {
   });
   for (let level = 1; level <= 4; level++) kids.push(h2("polygon", { key: "grid" + level, points: labels.map((_, i) => position(i, 23 * level)).join(" "), fill: "none", stroke: "currentColor", opacity: 0.2 }));
   series.forEach(({ values, color, name }, s) => {
-    const coords = values.map((value, i) => position(i, 92 * value / maximum));
+    const coords = values.map((value, i) => position(i, 92 * (value / maximum)));
     kids.push(h2("polygon", { key: "series" + s, points: coords.join(" "), fill: color, fillOpacity: 0.18, stroke: color }));
     coords.forEach(([x, y], i) => kids.push(point(s + "-" + i, x, y, name + " \xB7 " + labels[i] + "\uFF1A" + values[i], color)));
   });
@@ -1546,6 +1584,18 @@ function layoutFlow(flow) {
       if (indegree.get(next) === 0) queue.push(next);
     }
   }
+  var leftover = flow.nodes.filter(function(n) {
+    return indegree.get(n.id) > 0;
+  });
+  if (leftover.length) {
+    var settled = 0;
+    flow.nodes.forEach(function(n) {
+      if (indegree.get(n.id) === 0 && layer[n.id] > settled) settled = layer[n.id];
+    });
+    leftover.forEach(function(n, index) {
+      layer[n.id] = settled + 1 + index;
+    });
+  }
   var maxL = 0;
   flow.nodes.forEach(function(n) {
     if (layer[n.id] > maxL) maxL = layer[n.id];
@@ -1600,6 +1650,18 @@ function flowSvg(flow) {
   flow.edges.forEach(function(e, i) {
     var a = lay.pos[e.from], b = lay.pos[e.to];
     if (!a || !b) return;
+    if (e.from === e.to) {
+      var rx = a.x + a.w, ry = a.y + 8;
+      kids.push(import_react8.default.createElement("path", {
+        key: "els" + i,
+        fill: "none",
+        stroke: EDGE,
+        strokeWidth: 1.6,
+        d: "M" + rx + "," + ry + " C" + (rx + 34) + "," + (a.y - 10) + " " + (rx + 34) + "," + (a.y + a.h + 10) + " " + rx + "," + (a.y + a.h - 8)
+      }));
+      kids.push(import_react8.default.createElement("g", { key: "eas" + i }, arrowHead(rx + 6, a.y + a.h + 6, rx, a.y + a.h - 8, EDGE)));
+      return;
+    }
     var x1, y1, x2, y2;
     if (Math.abs(a.cy - b.cy) < 1) {
       x1 = a.x + a.w;
@@ -1795,7 +1857,7 @@ function table(spec, columns, rows) {
   };
   var head = import_react10.default.createElement("thead", { key: "h" }, [
     import_react10.default.createElement("tr", { key: "r" }, columns.map(function(c, i) {
-      return import_react10.default.createElement("th", { key: "c" + i, style: cellStyle(i, true) }, c);
+      return import_react10.default.createElement("th", { key: "c" + i, scope: "col", style: cellStyle(i, true) }, c);
     }))
   ]);
   var body = import_react10.default.createElement("tbody", { key: "b" }, rows.map(function(r, ri) {
@@ -1807,7 +1869,7 @@ function table(spec, columns, rows) {
   var head_ = [];
   if (typeof spec.title === "string" && spec.title) head_.push(import_react10.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.72, marginBottom: "7px" } }, spec.title));
   return import_react10.default.createElement("div", { style: S.svgWrap }, head_.concat([
-    import_react10.default.createElement("table", { key: "tb", style: S.table }, [head, body])
+    import_react10.default.createElement("table", { key: "tb", style: S.table, "aria-label": typeof spec.title === "string" && spec.title ? spec.title : void 0 }, [head, body])
   ]));
 }
 
@@ -8240,7 +8302,7 @@ function connection(edge, a, b, i, dashed = false) {
     edge.label ? h5("title", { key: "tip" }, edge.label) : null,
     h5("line", { key: "line", x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: edgeColor, strokeDasharray: dashed ? "4 3" : void 0 }),
     h5("g", { key: "arrow" }, arrowHead(...a, ...b, edgeColor)),
-    label3 ? svgText("label", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 6, label3, { paintOrder: "stroke", stroke: "var(--dshic-bg, Canvas)", strokeWidth: 3 }) : null
+    label3 ? svgText("label", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 6, label3, { paintOrder: "stroke", stroke: "var(--dshic-bg, light-dark(#fff,#1d2534))", strokeWidth: 3 }) : null
   ]);
 }
 function sequence(model) {
@@ -8275,7 +8337,8 @@ function graph(model, network) {
   let y = 20;
   for (const [label3, nodes] of groups) {
     if (label3) {
-      const height = Math.ceil(nodes.length / 4) * 92 + 37;
+      const ringLayout = network && groups.size === 1 && nodes.length > 2 && nodes.length <= 8;
+      const height = (ringLayout ? 320 : Math.ceil(nodes.length / 4) * 92) + 37;
       backgrounds.push(h5("rect", { key: "group-" + label3, x: 18, y, width: W2 - 36, height, rx: 9, stroke: edgeColor, strokeOpacity: 0.4, fill: "none" }));
       backgrounds.push(svgText("name-" + label3, 36, y + 19, label3.slice(0, 45), { textAnchor: "start" }));
       y += 32;
@@ -8661,6 +8724,8 @@ var layoutStyles = `
   --dshic-edge: light-dark(#d4dce8,#414d60);
   --dshic-muted: light-dark(#52647b,#acbbcf);
   --dshic-accent: light-dark(#285d9e,#9cc6ff);
+  /* \u5DE5\u7A0B\u56FE\u8FB9\u6807\u7B7E\u7528 var(--dshic-bg) \u505A\u63CF\u8FB9\u5E95\u8272\uFF1B\u6B64\u524D\u5168\u4ED3\u65E0\u5B9A\u4E49\uFF0C\u6697\u8272\u4E0B\u4F1A\u9000\u56DE\u6D45\u8272 Canvas\u3002 */
+  --dshic-bg: light-dark(#fff,#1d2534);
   --dshic-gap: 10px;
   box-sizing: border-box;
   min-width: 0;

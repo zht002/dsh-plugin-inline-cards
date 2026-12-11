@@ -30,7 +30,7 @@ function connection(edge,a,b,i,dashed=false) {
     edge.label ? h('title',{key:'tip'},edge.label) : null,
     h('line',{key:'line',x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:edgeColor,strokeDasharray:dashed?'4 3':undefined}),
     h('g',{key:'arrow'},arrowHead(...a,...b,edgeColor)),
-    label ? svgText('label',(a[0]+b[0])/2,(a[1]+b[1])/2-6,label,{paintOrder:'stroke',stroke:'var(--dshic-bg, Canvas)',strokeWidth:3}) : null,
+    label ? svgText('label',(a[0]+b[0])/2,(a[1]+b[1])/2-6,label,{paintOrder:'stroke',stroke:'var(--dshic-bg, light-dark(#fff,#1d2534))',strokeWidth:3}) : null,
   ]);
 }
 function sequence(model) {
@@ -65,7 +65,9 @@ function graph(model,network) {
   let y = 20;
   for (const [label,nodes] of groups) {
     if (label) {
-      const height = Math.ceil(nodes.length/4)*92+37;
+      // 环形排布要占 320 高，网格才按每行 92 算；混用会让节点跑出组框。
+      const ringLayout = network && groups.size === 1 && nodes.length > 2 && nodes.length <= 8;
+      const height = (ringLayout ? 320 : Math.ceil(nodes.length/4)*92) + 37;
       backgrounds.push(h('rect',{key:'group-'+label,x:18,y,width:W-36,height,rx:9,stroke:edgeColor,strokeOpacity:0.4,fill:'none'}));
       backgrounds.push(svgText('name-'+label,36,y+19,label.slice(0,45),{textAnchor:'start'}));
       y += 32;

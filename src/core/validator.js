@@ -52,13 +52,17 @@ export function validateCard(data) {
   if (card.steps !== undefined && !Array.isArray(card.steps)) throw Error('steps 必须是数组');
   if (card.steps?.length > LIMITS.cardSteps) throw Error('card 步数超限');
   if (card.steps?.length) {
+    let total = 0;
     card.steps = card.steps.map(step => {
       if (!isRecord(step)) throw Error('步骤必须是对象');
       const item = pick(expandAliases(step), stepFields);
       text(item.title, 'title'); text(item.text, 'text');
       item.widgets = widgets(item.widgets);
+      total += item.widgets.length;
       return item;
     });
+    // widgets() 是逐步校验的，上限必须在这里按总数再判一次，否则 20 步 × 30 会放行 600 个。
+    if (total > LIMITS.cardWidgets) throw Error('card 控件过多');
   } else card.widgets = widgets(card.widgets);
   return card;
 }

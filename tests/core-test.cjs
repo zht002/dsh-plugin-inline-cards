@@ -35,8 +35,12 @@ const vm = require('node:vm');
   global.localStorage = {get length(){return records.size},key:i=>[...records.keys()][i],getItem:id=>records.get(id)??null,setItem:(id,v)=>records.set(id,v),removeItem:id=>records.delete(id)};
   const fields = {allowed:new Set(['input','secret']),sensitive:new Set(['secret'])};
   const id = {sessionId:'s',messageId:'m',fenceId:'f'};
+  // 围栏契约没有 identity：必须回退到内容指纹，否则持久化是空转（0.3.0 的 P1）。
   saveCard(undefined,'same',{input:'hello'},0,false,fields);
-  assert.equal(records.size,0);
+  assert.equal(records.size,1);
+  assert.equal(loadCard(undefined,'same',fields).values.input,'hello');
+  assert.equal(loadCard(undefined,'other',fields),null);
+  records.clear();
   saveCard(id,'same',{input:'hello',secret:'protected'},0,false,fields);
   assert.equal(loadCard(id,'same',fields).values.input,'hello');
   assert.equal(loadCard({...id,sessionId:'another'},'same',fields),null);

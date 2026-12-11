@@ -128,6 +128,13 @@ function layoutFlow(flow) {
       if (indegree.get(next) === 0) queue.push(next);
     }
   }
+  // 环内（或环下游）节点永远不会入队，残留层 0 会把整张图塌成一行。
+  var leftover = flow.nodes.filter(function (n) { return indegree.get(n.id) > 0; });
+  if (leftover.length) {
+    var settled = 0;
+    flow.nodes.forEach(function (n) { if (indegree.get(n.id) === 0 && layer[n.id] > settled) settled = layer[n.id]; });
+    leftover.forEach(function (n, index) { layer[n.id] = settled + 1 + index; });
+  }
   var maxL = 0;
   flow.nodes.forEach(function (n) { if (layer[n.id] > maxL) maxL = layer[n.id]; });
   var rows = [];
@@ -176,6 +183,16 @@ function flowSvg(flow) {
   flow.edges.forEach(function (e, i) {
     var a = lay.pos[e.from], b = lay.pos[e.to];
     if (!a || !b) return;
+    if (e.from === e.to) {
+      // 自环：从右上角出、绕到右下角回，避免横线穿盒。
+      var rx = a.x + a.w, ry = a.y + 8;
+      kids.push(React.createElement('path', {
+        key: 'els' + i, fill: 'none', stroke: EDGE, strokeWidth: 1.6,
+        d: 'M' + rx + ',' + ry + ' C' + (rx + 34) + ',' + (a.y - 10) + ' ' + (rx + 34) + ',' + (a.y + a.h + 10) + ' ' + rx + ',' + (a.y + a.h - 8),
+      }));
+      kids.push(React.createElement('g', { key: 'eas' + i }, arrowHead(rx + 6, a.y + a.h + 6, rx, a.y + a.h - 8, EDGE)));
+      return;
+    }
     var x1, y1, x2, y2;
     if (Math.abs(a.cy - b.cy) < 1) { x1 = a.x + a.w; y1 = a.cy; x2 = b.x; y2 = b.cy; }
     else { x1 = a.cx; y1 = a.y + a.h; x2 = b.cx; y2 = b.y; }

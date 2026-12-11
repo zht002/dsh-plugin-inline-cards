@@ -5,11 +5,15 @@ import { errBox } from '../../core/error.js';
 function parseTabs(text) {
   var tabs = [];
   var cur = null;
-  text.split('\n').forEach(function (raw) {
+  var lead = [];
+  text.split('\n', LIMITS.textRows + 1).forEach(function (raw) {
     var m = raw.match(/^\s*==\s*(.+?)\s*$/);
     if (m) { cur = { title: m[1], lines: [] }; tabs.push(cur); return; }
     if (cur) cur.lines.push(raw);
+    // 第一个 == 之前的导语以前被整段丢弃，这里并进第一页。
+    else lead.push(raw);
   });
+  if (lead.some(function (line) { return line.trim(); }) && tabs.length) tabs[0].lines = lead.concat(tabs[0].lines);
   return tabs.length ? tabs : null;
 }
 

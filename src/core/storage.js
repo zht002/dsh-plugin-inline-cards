@@ -13,6 +13,26 @@ export function storageKey(identity) {
   if (!ids.every(id => typeof id === 'string' && id.length > 0 && id.length <= 256)) return null;
   return PREFIX + JSON.stringify(ids);
 }
+// 围栏契约不提供 sessionId/messageId/fenceId，identity 缺失时回退到内容指纹，
+// 否则持久化在真实渲染路径上恒为空转（0.3.0 回归）。
+function keyFor(identity, code) {
+  const key = storageKey(identity);
+  if (key) return key;
+  return PREFIX + 'code:' + signature(code);
+}
+function fitRecord(record, limit) {
+  if (JSON.stringify(record).length <= limit) return record;
+  const values = { ...record.values };
+  const keys = Object.keys(values).sort((a, b) => String(values[b]).length - String(values[a]).length);
+  for (const key of keys) {
+    const value = values[key];
+    if (typeof value === 'string' && value.length > 64) values[key] = value.slice(0, 64) + '…';
+    else delete values[key];
+    const candidate = { ...record, values };
+    if (JSON.stringify(candidate).length <= limit) return candidate;
+  }
+  return { ...record, values: {} };
+}
 function storage() {
   try { return globalThis.localStorage; } catch { return null; }
 }
@@ -48,7 +68,7 @@ function signature(code) {
   return [code.length, left >>> 0, right >>> 0].join(':');
 }
 export function loadCard(identity, code, fields) {
-  const key = storageKey(identity);
+  const key = keyFor(identity, code);
   if (!key) return null;
   try {
     const store = storage(), raw = store?.getItem(key);
@@ -68,18 +88,19 @@ export function loadCard(identity, code, fields) {
   } catch { return null; }
 }
 export function saveCard(identity, code, values, step, done, fields) {
-  const key = storageKey(identity), store = storage();
+  const key = keyFor(identity, code), store = storage();
   if (!key || !store) return;
   try {
     const savedAt = Date.now();
-    const raw = JSON.stringify({ v: STATE_VERSION, savedAt, signature: signature(code), values: filterState(values, fields), step, done });
-    if (raw.length > MAX_RECORD) { store.removeItem(key); return; }
+    const record = { v: STATE_VERSION, savedAt, signature: signature(code), values: filterState(values, fields), step, done };
+    // 超限时逐字段截断/丢弃，而不是把整条记录删掉（用户会以为状态凭空消失）。
+    const raw = JSON.stringify(fitRecord(record, MAX_RECORD));
     clean(store, savedAt, key, raw.length);
     store.setItem(key, raw);
   } catch { /* The component stays usable if storage is unavailable. */ }
 }
-export function clearCard(identity) {
-  const key = storageKey(identity);
+export function clearCard(identity, code) {
+  const key = keyFor(identity, code);
   if (!key) return;
   try { storage()?.removeItem(key); } catch {}
 }

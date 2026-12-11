@@ -19,7 +19,18 @@ export function nativeField(widget, key, value, update, reset) {
   const common = { key, 'aria-label':label, 'aria-required':widget.required === true, style:S.input,
     placeholder:widget.placeholder };
   switch (widget.type) {
-    case 'button': return h('button',{key,type:'button',style:S.btn,onClick:reset},label);
+    case 'button': {
+      // 只有显式 action:'reset' 或标签语义明确时才绑定重置：
+      // 否则一个被标成「提交」的按钮会静默清空全部输入。
+      const destructive = widget.action === 'reset' || /重置|清除|清空|reset/i.test(label);
+      return h('button', {
+        key, type: 'button',
+        style: destructive ? S.btn : { ...S.btn, opacity: 0.55, cursor: 'not-allowed' },
+        onClick: destructive ? reset : undefined,
+        disabled: !destructive,
+        title: destructive ? undefined : '这个按钮没有绑定动作，只有重置类按钮可用。加上 action:"reset" 才会生效。',
+      }, label);
+    }
     case 'checkbox': case 'switch':
       return h('input',{...common,style:undefined,type:'checkbox',role:widget.type === 'switch'?'switch':undefined,
         checked:value === true,onChange:event=>update(event.target.checked)});

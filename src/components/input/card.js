@@ -36,11 +36,14 @@ function renderWidget(w, key, values, setValue, reset, bindings) {
   } else if (w.type === 'radio' || multi) {
     var opts = Array.isArray(w.options) ? w.options : [];
     var chosen = multi ? (Array.isArray(value) ? value : []) : value;
-    body.push(React.createElement('div', { key: 'row', style: S.row }, opts.map(function (o, i) {
+    body.push(React.createElement('div', { key: 'row', style: S.row, role: multi ? 'group' : 'radiogroup' }, opts.map(function (o, i) {
       var v = optionValue(o);
       var active = multi ? chosen.indexOf(v) >= 0 : chosen === v;
       return React.createElement('button', {
         key: 'o' + i, type: 'button', style: active ? S.chipOn : S.chip,
+        role: multi ? undefined : 'radio',
+        'aria-checked': multi ? undefined : active,
+        'aria-pressed': multi ? active : undefined,
         onClick: function () {
           if (!multi) { setValue(id, v); return; }
           var next = chosen.slice();
@@ -57,7 +60,7 @@ function renderWidget(w, key, values, setValue, reset, bindings) {
     var cur = typeof value === 'number' ? value : (typeof w.value === 'number' ? w.value : min);
     body.push(React.createElement('div', { key: 'sl', style: { display: 'flex', gap: '10px', alignItems: 'center' } }, [
       React.createElement('input', {
-        key: 'r', type: 'range', min: min, max: max, step: step, value: cur,
+        key: 'r', type: 'range', min: min, max: max, step: step, value: cur, 'aria-label': w.label || id, 'aria-valuetext': String(cur),
         style: { flex: '1', accentColor: 'rgba(76,141,255,.9)' },
         onChange: function (e) { setValue(id, Number(e.target.value)); },
       }),
@@ -91,8 +94,9 @@ function renderWidget(w, key, values, setValue, reset, bindings) {
     body.push(React.createElement('div', { key: 'u', style: S.hint }, '未知控件类型: ' + String(w.type)));
   }
 
+  var labelId = 'ic-lb-' + key;
   return React.createElement('div', { key: key, style: S.widget }, [
-    React.createElement('div', { key: 'lb', style: S.label }, w.label || id),
+    React.createElement('div', { key: 'lb', id: labelId, style: S.label }, w.label || id),
   ].concat(body));
 }
 function summaryRows(data, values) {
@@ -146,7 +150,7 @@ export function InlineCard(props) {
     persist(next, idx, done);
   }
 
-  function reset() { clearCard(identity); setValues({}); setStep(0); setDone(false); setValidation(''); }
+  function reset() { clearCard(identity, code); setValues({}); setStep(0); setDone(false); setValidation(''); }
   function proceed() {
     if (idx === steps.length - 1 && done) { setDone(false); persist(values,idx,false); return; }
     const problem = widgets.map((widget,index)=>fieldError(widget,view[fieldKey(widget,index,idx)])).find(Boolean);

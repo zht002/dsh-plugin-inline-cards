@@ -94,10 +94,10 @@ async function probe(browser,phase,version) {
     const expectedPrompt=hasPreviewFeatures?'0 legacy, 1 next':'0 legacy, 0 next';
     await page.getByText('Fixture prompt sections: '+expectedPrompt+'.',{exact:true}).waitFor({timeout:4000});
     if (phase === 'uninstalled') {
-      assert.equal(await page.getByRole('button',{name:'Fixture option',exact:true}).count(),0);
+      assert.equal(await page.getByRole('radio',{name:'Fixture option',exact:true}).count(),0);
       assert.ok(await page.locator('pre').filter({hasText:'Fixture card'}).count());
     } else {
-      const choices=page.getByRole('button',{name:'Fixture option',exact:true});
+      const choices=page.getByRole('radio',{name:'Fixture option',exact:true});
       await choices.first().waitFor({timeout:8000});
       assert.equal(await choices.count(),2);
       await choices.first().click();
@@ -366,4 +366,3 @@ try {
     await rm(isolated,{recursive:true,force:true,maxRetries:4,retryDelay:250});
   }
 }
-

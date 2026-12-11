@@ -81,7 +81,7 @@ function radar(series, labels) {
   });
   for (let level=1; level<=4; level++) kids.push(h('polygon',{key:'grid'+level,points:labels.map((_,i)=>position(i,23*level)).join(' '),fill:'none',stroke:'currentColor',opacity:0.2}));
   series.forEach(({values,color,name}, s) => {
-    const coords = values.map((value,i)=>position(i,92*value/maximum));
+    const coords = values.map((value,i)=>position(i,92*(value/maximum)));
     kids.push(h('polygon',{key:'series'+s,points:coords.join(' '),fill:color,fillOpacity:0.18,stroke:color}));
     coords.forEach(([x,y],i)=>kids.push(point(s+'-'+i,x,y,name+' · '+labels[i]+'：'+values[i],color)));
   });
