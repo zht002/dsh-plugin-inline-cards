@@ -1,91 +1,103 @@
 # dsh-plugin-inline-cards
 
-把回复正文里的 markdown 围栏渲染成可交互组件。装好之后写：
+**给 DeepSeek Harness 的回复加「活的」内容**：让 AI 的回复里出现能点的表单、能看的图表、能折叠的树，而不是一堆文字和 JSON。
 
-````
-```card
-{"title":"选择","widgets":[{"type":"radio","id":"p","label":"方案","options":["甲","乙"]}]}
-```
-````
+仓库：<https://github.com/zht002/dsh-plugin-inline-cards> ｜ 安装包：releases 里的 `.tgz` ｜ 许可：MIT
 
-出现的就是一张能点、能填、刷新不丢的卡片，而不是一段 JSON。
+---
 
-- 仓库：<https://github.com/zht002/dsh-plugin-inline-cards>
-- 安装包：releases 里 `dsh-plugin-inline-cards-0.2.1.tgz`
-- 许可证：MIT
+## 它解决什么问题
 
-## 围栏速查
+AI 回复里有些东西，用文字讲很费劲：
 
-| 语言标记 | 作用 | 一句话示例 |
+| 你想表达的 | 以前只能 | 装上之后 |
 |---|---|---|
-| `card` | 交互表单：单选/多选/滑块/输入/metric/progress/badge，多步 + 汇总 | `{"title":"选","widgets":[...]}` |
-| `chart` | 柱/折线/饼，悬停与键盘读数 | `{"labels":["一"],"series":[{"values":[3]}]}` |
-| `flow` | 流程图，自动分层 | `a: 输入` / `a -> b : 是` |
-| `mermaid` | graph/flowchart 常用写法 | `A[开始] --> B[结束]` |
-| `tree` | 结构树，可折叠 | 每级 2 空格缩进 |
-| `tabs` | 标签页，多视角 | `== 标题` 分段 |
-| `timeline` | 时间线，状态着色 | `09:00 \| 启动 \| ok` |
-| `callout` | 提示框，五种样式 | `warn: 标题` + 正文 |
-| `data` | 数据表，支持对齐 | `{"c":["名"],"r":[[1]]}` |
+| 「三个方案你挑一个」 | 打一段话，等你自己回一条「选 B」 | 三个按钮，点了直接显示你选了什么 |
+| 「这周数据怎么样」 | 念一串数字 | 一张柱状图，鼠标停上去看具体值 |
+| 「这个流程是这样走的」 | 打一堆箭头和缩进 | 一张真正的流程图 |
+| 「这个目录结构」 | 贴一段文本，看久了眼花 | 可折叠的树，点一下收起来 |
+| 「注意，这里有风险」 | 和其他段落一样平铺 | 一个带颜色的提示框 |
 
-其余语言原样透传给宿主的代码块渲染器，本插件不接管。
+原理很简单：**我在回复里写一段 JSON，你的界面把它画成组件**。JSON 本身你不需要看懂，有需要时可以展开检查。
 
-## 安装
+---
+
+## 30 秒上手
+
+### 1. 安装
 
 ```powershell
-# 1) 装进 profile（tgz 或解压后的目录都行）
-dsh plugin --profile desktop add "file:C:\path\to\dsh-plugin-inline-cards-0.2.1.tgz"
-
-# 2) 登记为 bundle —— 必须做，否则客户端模块不会被挂载
-#    编辑 %USERPROFILE%\.dsh\profiles\desktop\package.json：
-#    dsh.profile.bundles 追加 "dsh-plugin-inline-cards"
-
-# 3) 重启 DSH
+# 从 releases 下载 .tgz，然后：
+dsh plugin --profile desktop add "file:C:\你的路径\dsh-plugin-inline-cards-0.2.1.tgz"
 ```
 
-为什么第 2 步不能省、为什么包内的 `dsh.client` 必须带 `immediately: true`，见 [docs/architecture.md](docs/architecture.md)。
+### 2. 登记（这一步不能省）
 
-## 文档
+打开 `%USERPROFILE%\.dsh\profiles\desktop\package.json`，在 `dsh.profile.bundles` 数组末尾加一行：
 
-- [docs/syntax.md](docs/syntax.md)：每种围栏的完整语法与最小示例
-- [docs/architecture.md](docs/architecture.md)：宿主扩展点、加载链路、三个必须踩对的细节
-- [docs/tokens.md](docs/tokens.md)：实测 token 成本与省 token 的写法
-- [CONTRIBUTING.md](CONTRIBUTING.md)：本地开发、测试、把改动同步进 profile
+```json
+"dsh-plugin-inline-cards"
+```
 
-## 限额
+### 3. 重启 DeepSeek Harness
 
-| 项 | 上限 | 超限行为 |
+搞定。随便问点带结构的（比如「给我三个方案」），我这边就会用上组件。
+
+> 第 2 步为什么必须？跳过它插件会「装上了但不起作用」——围栏照旧显示成代码块，也不报错。原因写在 [docs/architecture.md](docs/architecture.md)，是三个坑里最容易踩的一个。
+
+---
+
+## 九种内容，按你需要挑
+
+| 语言标记 | 什么时候用 | 长什么样 |
 |---|---|---|
-| 单个围栏字节 | 65536 | 本地错误框 |
-| tree 行数 | 2000 | 同上 |
-| chart 数据点 | 2000 | 同上 |
-| data 行数 | 500 | 同上 |
-| flow / mermaid 节点 | 200 | 同上 |
-| card 步数 / 单步控件 | 20 / 30 | 同上 |
+| `card` | 让你选、让你填、让你确认 | 按钮 / 滑块 / 输入框，可多步，刷新不丢 |
+| `chart` | 展示趋势或对比 | 柱状 / 折线 / 饼图，鼠标停上去看数值 |
+| `flow` | 讲流程、依赖、决策分支 | 方框加箭头，自动排版 |
+| `mermaid` | 这个你熟悉的话直接用 | 同上，换种写法 |
+| `tree` | 目录、模块、层级关系 | 点一下折叠的树 |
+| `tabs` | 同一件事想看几个版本 | 几个标签页切换 |
+| `timeline` | 一串事件按时间排 | 竖排时间线，状态用颜色标 |
+| `callout` | 强调一段话 | 带色条和边框的提示框 |
+| `data` | 就是一张表 | 干净的表格，右对齐数字 |
 
-组件抛错由 `FenceBoundary` 接住，降级成错误框并附原文前 300 字，不影响整条消息。
+其它语言（`python`、`bash`…）照旧是代码块，插件不碰。
 
-## 持久化
+---
 
-`card` 的状态存在 `localStorage`，键为 `dsh-inline-cards:v1:<code 哈希>`：
+## 会多花多少 token
 
-- 刷新页面自动恢复，卡内「重置」清除本卡快照
-- 控件带 `sensitive: true` 或 `inputType: "password"` 的字段**不写入**
-- 哈希按内容算，两份内容相同的卡片会共享状态（宿主的围栏契约不提供消息身份）
+实话：**会多一点，但没你想的多**。
 
-## 无障碍
+- 插件本身每轮多带约 **150 token** 的说明（相当于半句话），换来它知道什么时候该用组件
+- 一张卡片约等于原来那段文字的 **2 倍**
+- 但**表格反而更省**：同样内容用 `data` 围栏比写 markdown 表格少约 16%
+- 图片和组件渲染**不花 token**，那是本地画出来的
 
-- `chart`：柱 / 折线点 / 扇区均 `tabIndex=0` + `aria-label`，focus 出提示、点击可切换，触摸屏可用
-- `tree`：`role=treeitem`、`Enter/Space` 折叠、`←/→` 展开收起
-- `tabs`：`role=tablist/tab/tabpanel`、`aria-selected`、roving tabindex
+细节和实测数字在 [docs/tokens.md](docs/tokens.md)。
 
-## 开发
+---
 
-```powershell
-node tests/run-all.cjs     # 10 个套件 / 154 条断言
-```
+## 出问题了看这里
 
-改完源码要同步进 profile 再刷新页面，步骤见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+**围栏显示成一段代码，而不是组件？** 按顺序查：
+
+1. profile 的 `package.json` 里 `dsh.profile.bundles` 有没有加那一行
+2. 改完 `client.js` 后有没有按 **Ctrl+R** 刷新页面（刷新即可，不必重启应用）
+3. 装的是不是新版本 —— `dsh.profile.bundles` 里改了包名以外的内容都要重启
+
+**卡片里的字太小？** 插件跟随正文基准字号，改界面缩放会一起变。
+
+**组件报红框？** 说明那段 JSON 写错了，框里会写原因和原文。它只影响那一块，不影响整条消息。
+
+---
+
+## 更多
+
+- [docs/syntax.md](docs/syntax.md) —— 每种围栏的完整写法与示例
+- [docs/architecture.md](docs/architecture.md) —— 它是怎么挂进宿主的，以及三个静默失败的坑
+- [docs/tokens.md](docs/tokens.md) —— token 账本与省 token 的写法
+- [CONTRIBUTING.md](CONTRIBUTING.md) —— 想改代码或加一种新组件
 
 ## 许可
 
