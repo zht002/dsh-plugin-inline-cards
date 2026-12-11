@@ -51,6 +51,7 @@ async function probe(browser,phase,version) {
   const closed = once(child,'close');
   const errors = [];
   const mediaRequests = [];
+  const exampleRequests = [];
   let hostLog = '';
   const capture=chunk=>{ hostLog=(hostLog+chunk).slice(-12000); };
   child.stdout.on('data',capture);
@@ -74,6 +75,7 @@ async function probe(browser,phase,version) {
     const origin = new URL(address).origin;
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
     await page.route('https://media-fixture.invalid/*',route=>serveMedia(route,mediaRequests));
+    page.on('request',request=>{ if (new URL(request.url()).hostname==='example.com') exampleRequests.push(request.url()); });
     page.on('pageerror',error=>errors.push(error.message));
     page.on('console',msg=>{ if (msg.type()==='error'&&!msg.text().includes('ERR_FAILED')) errors.push(msg.text()); });
     await page.goto(address,{waitUntil:'domcontentloaded'});
@@ -124,9 +126,11 @@ async function probe(browser,phase,version) {
         await page.setViewportSize({width:430,height:800});
         const box=await grid.boundingBox();
         assert.ok(box && box.width <= 430);
-        await page.getByRole('button',{name:'加载媒体 · example.com',exact:true}).waitFor();
         assert.equal(await page.locator('img[src^="https://example.com/"]').count(),0);
-        if (phase==='preview') await verifyMedia(page,mediaRequests);
+        if (phase==='preview') {
+          await verifyMedia(page,mediaRequests);
+          await verifyBundledDemos(page,exampleRequests);
+        }
       } else {
         assert.equal(await page.getByRole('button',{name:'导出 SVG'}).count(),0);
       }
@@ -198,6 +202,26 @@ async function verifyMedia(page,requests) {
     assert.equal(await figure.locator(type).count(),0);
   }
   console.log('PASS media privacy, failure, retry, image decoding and audio/video metadata');
+}
+
+async function verifyBundledDemos(page,requests) {
+  for (const [name,type] of [['image','img'],['video','video'],['audio','audio'],['generic','img']]) {
+    const demo=page.locator('figure.dshic-media').filter({hasText:'Fixture demo '+name});
+    assert.equal(await demo.locator(type).count(),0);
+    await demo.getByRole('button',{name:'加载内置示例'}).click();
+    const asset=demo.locator(type);
+    await asset.waitFor({state:'visible'});
+    if (type==='img') assert.equal(await asset.evaluate(node=>node.naturalWidth),480);
+    else {
+      assert.ok(await asset.evaluate(node=>node.paused && node.duration>=1.9));
+      await asset.evaluate(node=>{ node.muted=true; return node.play(); });
+      await page.waitForFunction(node=>node.currentTime>0.15,await asset.elementHandle());
+    }
+    await demo.getByRole('button',{name:'关闭媒体'}).click();
+    assert.equal(await demo.locator(type).count(),0);
+  }
+  assert.deepEqual(requests,[]);
+  console.log('PASS four bundled examples decode and play offline');
 }
 
 async function verifyLayout(page) {

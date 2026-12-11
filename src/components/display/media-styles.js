@@ -6,6 +6,7 @@ figure.dshic-media {
   justify-items: start;
 }
 .dshic-media > figcaption { margin: 0; font-weight: 650; color: inherit; }
+.dshic-media-source { margin-inline-start: 8px; font-weight: 400; font-size: .85em; color: var(--dshic-muted); }
 .dshic-media > .dshic-media-asset {
   box-sizing: border-box;
   display: block;

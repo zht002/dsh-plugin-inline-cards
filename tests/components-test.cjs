@@ -30,14 +30,14 @@ check(walk(card).some(item=>item.type==='select'));
 for (const name of ['metric','metrics','progress','status','key-value']) {
   check(text(ui.fence(name,{items:[{label:'负载',value:25}]})()).includes('25'));
 }
-const media = ui.fence('image',{src:'https://example.com/test.png',alt:'例图'});
+const media = ui.fence('image',{src:'https://files.example.test/test.png',alt:'例图'});
 const before = media();
 check(!walk(before).some(item=>item.type==='img'));
 walk(before).find(item=>item.type==='button').props.onClick();
-check(walk(media()).find(item=>item.type==='img').props.src==='https://example.com/test.png');
+check(walk(media()).find(item=>item.type==='img').props.src==='https://files.example.test/test.png');
 check(text(ui.fence('image',{src:'javascript:alert(1)'})()).includes('媒体地址无效'));
-const genericMedia=ui.fence('media',{src:'https://example.com/sample.WEBP?token=query'});
-button(genericMedia(),'加载媒体 · example.com').props.onClick();
+const genericMedia=ui.fence('media',{src:'https://files.example.test/sample.WEBP?token=query'});
+button(genericMedia(),'加载媒体 · files.example.test').props.onClick();
 let picture=walk(genericMedia()).find(item=>item.type==='img');
 check(picture.props.hidden && text(genericMedia()).includes('正在加载图片'));
 picture.props.onError();
@@ -47,12 +47,23 @@ picture=walk(genericMedia()).find(item=>item.type==='img');
 picture.props.onLoad();
 check(walk(genericMedia()).find(item=>item.type==='img').props.hidden===false);
 button(genericMedia(),'关闭媒体').props.onClick();
-check(!walk(genericMedia()).some(item=>item.type==='img') && button(genericMedia(),'加载媒体 · example.com'));
-const mime=ui.fence('media',{src:'https://example.com/resource',type:'audio/mpeg'});
-button(mime(),'加载媒体 · example.com').props.onClick();
+check(!walk(genericMedia()).some(item=>item.type==='img') && button(genericMedia(),'加载媒体 · files.example.test'));
+const mime=ui.fence('media',{src:'https://files.example.test/resource',type:'audio/mpeg'});
+button(mime(),'加载媒体 · files.example.test').props.onClick();
 const audio=walk(mime()).find(item=>item.type==='audio');
 check(audio.props.hidden && audio.props.preload==='metadata' && !audio.props.autoPlay);
 audio.props.onLoadedMetadata();
 check(walk(mime()).find(item=>item.type==='audio').props.hidden===false);
 check(text(ui.fence('media',{src:'https://example.com/file',type:'html'})()).includes('请将 type 设为'));
+for (const [kind,extension,element,pattern] of [
+  ['media','png','img',/^data:image\/png/],
+  ['video','webm','video',/^data:video\/webm/],
+  ['audio','mp3','audio',/^data:audio\/mpeg/],
+]) {
+  const demo=ui.fence(kind,{src:'https://example.com/demo.'+extension});
+  check(!walk(demo()).some(item=>item.type===element));
+  button(demo(),'加载内置示例').props.onClick();
+  check(pattern.test(walk(demo()).find(item=>item.type===element).props.src));
+}
+check(text(ui.fence('image',{src:'data:image/png;base64,AAAA'})()).includes('媒体地址无效'));
 console.log('RESULT pass='+count+' fail=0');
