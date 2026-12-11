@@ -1,67 +1,50 @@
-# DSH Inline Cards Next · 0.3.0 预览版
+# DSH Inline Cards
 
-让 DeepSeek Harness 在回复正文中显示可操作的表单、SVG 图表、工程图、媒体和开发者查看器。将围栏复制到 DSH 中预览。GitHub 的 Markdown 页面负责展示示例源码。
+给 DeepSeek Harness 的回复加**能点的表单、能看的图、能折的树**——它们出现在围栏原本的位置，不是一堆 JSON。
 
-| 可交互表单 | 图表与工程图 | 开发者查看器 |
-| --- | --- | --- |
-| 多步骤、校验、联动、结果摘要 | 趋势、分布、拓扑、依赖、时序 | JSON/YAML 折叠、日志筛选、HEX 查看 |
+> 装之前：AI 让你选方案，你只能打字回「选 B」。
+> 装之后：三个按钮，点一下就是你的答案。
 
-<details open>
-<summary><strong>示例 · 配置部署环境</strong></summary>
+## 能画什么
 
-````markdown
-```form
-{"title":"配置部署","widgets":[
-  {"t":"select","i":"env","l":"环境","o":["开发","测试"],"required":true},
-  {"t":"slider","i":"replicas","l":"实例数","n":1,"m":5,"v":2},
-  {"t":"switch","i":"trace","l":"开启调试"}
-]}
+| 你要的 | 就写这个 |
+|---|---|
+| 让我选、让我填 | ```card``` ```form``` |
+| 看趋势、比大小 | ```chart``` ```bar``` ```line``` ```pie``` ```area``` ```donut``` ```radar``` ```scatter``` ```gauge``` ```heatmap``` |
+| 讲流程、画架构 | ```flow``` ```mermaid``` ```network``` ```architecture``` ```dependency``` ```sequence``` |
+| 看结构、按时间排 | ```tree``` ```tabs``` ```timeline``` |
+| 强调一段话 | ```callout``` ```note``` ```warn``` |
+| 摆张表、报个指标 | ```data``` ```key-value``` ```metric``` ```progress``` ```status``` |
+| 排个版 | ```grid``` ```row``` ```column``` ```accordion``` ```carousel``` ```card-group``` ```divider``` ```spacer``` |
+| 看图片、音视频 | ```image``` ```video``` ```audio``` ```media``` |
+| 看代码、日志、JSON、YAML | ```code``` ```terminal``` ```log``` ```json``` ```yaml``` ```hex``` |
+
+写个围栏，语言标记填上面任意一个，内容是一小段 JSON：
+
+```card
+{"title":"选一个方案","widgets":[{"type":"radio","id":"plan","label":"方案","options":["甲","乙"]}]}
 ```
-````
-
-</details>
-
-<details>
-<summary><strong>示例 · 三天请求数</strong></summary>
-
-````markdown
-```chart
-{"type":"area","labels":["周一","周二","周三"],"series":[{"n":"请求数","v":[12,30,22]}]}
-```
-````
-
-</details>
-
-## 组件
-
-| 用途 | 围栏 |
-| --- | --- |
-| 表单与布局 | `card` `form` `grid` `row` `column` `accordion` `carousel` `card-group` `divider` `spacer` `tabs` |
-| 数据与媒体 | `data` `metric` `metrics` `progress` `status` `key-value` `timeline` `callout` `image` `video` `audio` `media` |
-| 图表与工程 | `chart` `flow` `mermaid` `tree` `network` `architecture` `dependency` `sequence` |
-| 开发者工具 | `code` `json` `yaml` `json-viewer` `yaml-viewer` `log` `hex` `terminal` |
 
 ## 安装
 
-```powershell
-dsh plugin --profile desktop add "file:C:/你的路径/dsh-plugin-inline-cards-0.3.0-preview.5.tgz"
-```
+1. 从 [releases](https://github.com/zht002/dsh-plugin-inline-cards/releases) 下载 `.tgz`，执行 ```dsh plugin --profile desktop add "file:…tgz"```
+2. 打开 profile 的 ```package.json```，在 ```dsh.profile.bundles``` 末尾加一行 ```"dsh-plugin-inline-cards"```
+3. 重启 DeepSeek Harness
 
-退出并重新打开 DSH。完整步骤见 [安装、升级与回滚](docs/install.md)。
+**第 2 步不能省**：跳过它插件会被装上但不工作，围栏照旧显示成代码块，也不报错。
 
-## 文档
+## 两件事
 
-- [组件语法](docs/syntax.md) · [组件 API](docs/component-api.md) · [模块架构](docs/architecture.md)
-- [兼容性](docs/compatibility.md) · [安全](docs/security.md) · [测试](docs/verification.md)
-- [Token 成本](docs/tokens.md) · [性能](docs/performance.md)
+- 每轮多约 150 token 的说明；组件渲染不花 token（本地画的）。
+- 表单状态存本机，带 ```sensitive: true``` 或密码框的字段不落盘。
 
-## 开发
+## 出问题
 
-```powershell
-npm ci
-npm run build
-npm test
-npm run package
-```
+- **围栏显示成代码块** → 先查第 2 步；改过 ```client.js``` 的话按 Ctrl+R 刷新即可。
+- **组件报红框** → 那段 JSON 写错了，框里会写原因和原文，不影响整条消息。
 
-安装包和校验值生成于 `.tmp/release`。项目使用 MIT 许可。 [第三方许可证](docs/licenses/yaml-MIT.txt)
+细节：[语法](docs/syntax.md) · [架构](docs/architecture.md) · [token 账本](docs/tokens.md) · [参与开发](CONTRIBUTING.md)
+
+## 许可
+
+MIT
