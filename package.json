@@ -35,7 +35,10 @@
     }
   },
   "scripts": {
-    "test": "node tests/run-all.cjs"
+    "test": "node tests/run-all.cjs",
+    "build": "node scripts/build.js",
+    "build:check": "node scripts/build.js --check",
+    "test:host": "node scripts/host-test.mjs"
   },
   "license": "MIT",
   "repository": {
@@ -53,5 +56,10 @@
   "homepage": "https://github.com/zht002/dsh-plugin-inline-cards#readme",
   "bugs": {
     "url": "https://github.com/zht002/dsh-plugin-inline-cards/issues"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.0",
+    "playwright-core": "1.56.1",
+    "yaml": "2.9.1"
   }
 }

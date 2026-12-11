@@ -67,8 +67,12 @@ try {
   const welcome = page.getByRole('button', { name: '继续', exact: true });
   if (await welcome.isVisible()) await welcome.click();
   await page.getByText('Inline offline fixture', { exact: true }).first().waitFor();
-  await composer.fill('Run the local inline cards fixture');
-  await composer.press('Enter');
+  await composer.click();
+  await page.keyboard.insertText('Run the local inline cards fixture');
+  await page.waitForFunction(() => [...document.querySelectorAll('textarea,[contenteditable=true]')].some(el => (el.value ?? el.textContent).includes('Run the local inline cards fixture')));
+  const send = page.getByRole('button', { name: /^(发送|Send)(消息)?$/i });
+  if (await send.count()) await send.first().click();
+  else await page.keyboard.press('Enter');
   const choice = page.getByRole('button', { name: 'Fixture option', exact: true });
   await choice.waitFor({ timeout: 18000 });
   await choice.click();
@@ -77,7 +81,7 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS installed DSH isolation: bundle composed, assistant card rendered, checkbox-free option selected and summary toggled.');
 } catch (error) {
-  if (page) console.error((await page.locator('body').innerText()).slice(-1500), errors);
+  if (page) console.error((await page.locator('body').ariaSnapshot()).slice(-2800), errors);
   throw new Error(String(error).replace(/token=[\w-]+/g, 'token=[redacted]'));
 } finally {
   await browser?.close();

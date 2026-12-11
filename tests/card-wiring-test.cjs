@@ -25,6 +25,7 @@ ok('component is function', typeof e.Comp === 'function');
 
 const fallback = { type: 'pre' };
 ok('non-card delegates children', e.Comp({ lang: 'python', code: 'x=1', children: fallback }) === fallback);
+ok('流式围栏保留宿主原文', e.Comp({ lang:'chart', code:'{', streaming:true, children:fallback }) === fallback);
 const card = JSON.stringify({ title: 'T', steps: [{ title: 's', widgets: [{ type: 'radio', id: 'a', options: ['1'] }] }] });
 const out = e.Comp({ lang: 'card', code: card });
 ok('card dispatches to component', typeof out.type === 'function', typeof (out && out.type));
