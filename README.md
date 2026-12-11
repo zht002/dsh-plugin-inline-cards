@@ -1,28 +1,62 @@
-# dsh-plugin-inline-cards
+# DSH Inline Cards · v0.2.1 预览版
 
-**给 DeepSeek Harness 的回复加「活的」内容**：让 AI 的回复里出现能点的表单、能看的图表、能折叠的树，而不是一堆文字和 JSON。
+**让 DeepSeek Harness 的回复正文显示可操作的表单、图表与结构树。** 组件跟随 Markdown 围栏出现的位置，适合比较方案、展示数据和整理目录。
 
-仓库：<https://github.com/zht002/dsh-plugin-inline-cards> ｜ 安装包：releases 里的 `.tgz` ｜ 许可：MIT
+[![GitHub Release](https://img.shields.io/badge/v0.2.1-预览版-orange)](https://github.com/zht002/dsh-plugin-inline-cards/releases/tag/v0.2.1)
+[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
----
+[下载插件](https://github.com/zht002/dsh-plugin-inline-cards/releases/tag/v0.2.1) · [安装与启用](#安装与启用) · [组件一览](#组件一览) · [完整语法](docs/syntax.md)
 
-## 它解决什么问题
+## 三个例子
 
-AI 回复里有些东西，用文字讲很费劲：
+| 选择部署环境 | 查看请求趋势 | 读懂流程 |
+| --- | --- | --- |
+| 点击方案，调整数量并查看汇总 | 查看折线和各数据点的数值 | 用节点和箭头标出执行顺序 |
 
-| 你想表达的 | 以前只能 | 装上之后 |
-|---|---|---|
-| 「三个方案你挑一个」 | 打一段话，等你自己回一条「选 B」 | 三个按钮，点了直接显示你选了什么 |
-| 「这周数据怎么样」 | 念一串数字 | 一张柱状图，鼠标停上去看具体值 |
-| 「这个流程是这样走的」 | 打一堆箭头和缩进 | 一张真正的流程图 |
-| 「这个目录结构」 | 贴一段文本，看久了眼花 | 可折叠的树，点一下收起来 |
-| 「注意，这里有风险」 | 和其他段落一样平铺 | 一个带颜色的提示框 |
+<details open>
+<summary><strong>交互卡片 · 选择部署环境</strong></summary>
 
-原理很简单：**我在回复里写一段 JSON，你的界面把它画成组件**。JSON 本身你不需要看懂，有需要时可以展开检查。
+````markdown
+```card
+{"title":"选择部署环境","widgets":[
+  {"type":"radio","id":"env","label":"环境","options":["开发","测试"]},
+  {"type":"slider","id":"replicas","label":"实例数","min":1,"max":5,"step":1,"value":2}
+]}
+```
+````
 
----
+</details>
 
-## 30 秒上手
+<details>
+<summary><strong>折线图 · 三天请求数</strong></summary>
+
+````markdown
+```chart
+{"type":"line","title":"请求数","labels":["周一","周二","周三"],
+ "series":[{"name":"请求数","values":[12,30,22]}]}
+```
+````
+
+</details>
+
+<details>
+<summary><strong>流程图 · 提交、审查、合并</strong></summary>
+
+````markdown
+```flow
+a: 提交修改
+b!: 代码审查
+c: 合并
+a -> b
+b -> c : 通过
+```
+````
+
+</details>
+
+这些代码块可以复制到 DSH 中试用。交互组件由安装了插件的 DSH 渲染。
+
+## 安装与启用
 
 ### 1. 安装
 
@@ -41,17 +75,16 @@ dsh plugin --profile desktop add "file:C:\你的路径\dsh-plugin-inline-cards-0
 
 ### 3. 重启 DeepSeek Harness
 
-搞定。随便问点带结构的（比如「给我三个方案」），我这边就会用上组件。
+重启后，让 DSH 用 `card` 围栏展示三个可选方案，检查正文是否出现可点击的卡片。
 
 > 第 2 步为什么必须？跳过它插件会「装上了但不起作用」——围栏照旧显示成代码块，也不报错。原因写在 [docs/architecture.md](docs/architecture.md)，是三个坑里最容易踩的一个。
 
----
 
-## 九种内容，按你需要挑
+## 组件一览
 
 | 语言标记 | 什么时候用 | 长什么样 |
 |---|---|---|
-| `card` | 让你选、让你填、让你确认 | 按钮 / 滑块 / 输入框，可多步，刷新不丢 |
+| `card` | 让你选、让你填、让你确认 | 按钮 / 滑块 / 输入框，支持多步与本地保存 |
 | `chart` | 展示趋势或对比 | 柱状 / 折线 / 饼图，鼠标停上去看数值 |
 | `flow` | 讲流程、依赖、决策分支 | 方框加箭头，自动排版 |
 | `mermaid` | 这个你熟悉的话直接用 | 同上，换种写法 |
@@ -65,9 +98,9 @@ dsh plugin --profile desktop add "file:C:\你的路径\dsh-plugin-inline-cards-0
 
 ---
 
-## 会多花多少 token
+## Token 用量
 
-实话：**会多一点，但没你想的多**。
+以下是项目文档中的样例估算，实际用量取决于模型与回复内容。
 
 - 插件本身每轮多带约 **150 token** 的说明（相当于半句话），换来它知道什么时候该用组件
 - 一张卡片约等于原来那段文字的 **2 倍**
