@@ -11,7 +11,7 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "tests/run-all.cjs"
+    "tests"
   ],
   "exports": {
     ".": "./index.js",
