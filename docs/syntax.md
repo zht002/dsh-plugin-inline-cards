@@ -164,7 +164,11 @@ warn: 标题
 | `image` · `video` · `audio` | `{"src":"https://example.com/item","alt":"附件","title":"预览"}` |
 | `media` | `{"type":"image","src":"https://example.com/item.png","alt":"附件"}` |
 
-`data` 可以加 `"filter":true` 显示本地搜索。 `metric` 等展示围栏支持主题。媒体地址须绝对 HTTPS，点击加载后才发出请求。
+`data` 可以加 `"filter":true` 显示本地搜索。`metric` 等展示围栏支持主题。
+
+媒体需要可直接访问的 HTTPS 文件地址。表格中的 `example.com` 用来示范格式。点击加载后才请求文件，音频和视频加载元数据后显示播放器，播放由用户控制。加载失败或超时可重试。
+
+`media` 支持显式 `type`，如 `"image"` 或 `"image/png"`。省略 `type` 时，插件根据 URL 路径里的常见文件后缀选择图片、视频或音频。没有明确后缀的地址应填写类型。
 
 ## 扩展图表
 

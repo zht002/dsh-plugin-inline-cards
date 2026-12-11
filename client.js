@@ -1322,7 +1322,7 @@ function Chart(props) {
       series.forEach(function(s, si) {
         s.values.forEach(function(v, i) {
           var y = yOf(v);
-          var h8 = Math.abs(y - zero);
+          var h9 = Math.abs(y - zero);
           var x = padL + band * i + (band - groupW) / 2 + barW * si;
           var w = barW * 0.83;
           var text3 = tipText(labels[i] ?? String(i + 1), s.name, v);
@@ -1331,7 +1331,7 @@ function Chart(props) {
             x,
             y: Math.min(y, zero),
             width: w,
-            height: h8,
+            height: h9,
             rx: 2,
             fill: PALETTE[si % PALETTE.length],
             fillOpacity: hover ? isHot(si, i) ? 1 : 0.5 : 0.9
@@ -1812,7 +1812,7 @@ function table(spec, columns, rows) {
 }
 
 // src/core/renderer.js
-var import_react15 = __toESM(require("react"), 1);
+var import_react16 = __toESM(require("react"), 1);
 
 // src/components/developer/viewer.js
 var import_react11 = __toESM(require("react"), 1);
@@ -8488,33 +8488,72 @@ function Structured({ code, lang }) {
     )
   );
 }
-function Media({ code, lang }) {
-  const [opened, setOpened] = import_react14.default.useState(false);
-  const spec = parseJsonObject(code);
-  if (!isRecord(spec)) return errBox("\u5A92\u4F53\u56F4\u680F\u9700\u8981 JSON \u5BF9\u8C61", "");
-  const tag = lang === "media" ? spec.type : lang;
-  if (!["image", "video", "audio"].includes(tag)) return errBox("\u672A\u77E5\u5A92\u4F53\u7C7B\u578B", "");
-  let src;
-  try {
-    src = safeUrl(spec.src);
-  } catch {
-    return errBox("\u5A92\u4F53\u5730\u5740\u65E0\u6548", "\u53EA\u652F\u6301 HTTPS \u5730\u5740");
+
+// src/components/display/media.js
+var import_react15 = __toESM(require("react"), 1);
+var h8 = import_react15.default.createElement;
+var mediaNames = { image: "\u56FE\u7247", video: "\u89C6\u9891", audio: "\u97F3\u9891" };
+var extensions = {
+  image: /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i,
+  video: /\.(?:mp4|m4v|webm|ogv|mov)$/i,
+  audio: /\.(?:mp3|wav|m4a|aac|ogg|oga|opus|flac)$/i
+};
+function mediaType(lang, declared, pathname) {
+  if (lang !== "media") return lang;
+  if (declared === void 0 || typeof declared === "string" && !declared.trim()) {
+    return Object.keys(extensions).find((type2) => extensions[type2].test(pathname));
   }
-  const alt = typeof spec.alt === "string" ? spec.alt : "\u56DE\u590D\u4E2D\u7684\u5A92\u4F53";
-  const element = tag === "image" ? "img" : tag;
-  return h7(
+  if (typeof declared !== "string") return void 0;
+  const type = declared.trim().toLowerCase();
+  if (type === "img") return "image";
+  const name = type.match(/^(image|audio|video)\/[a-z0-9.+-]+$/)?.[1] ?? type;
+  return Object.hasOwn(mediaNames, name) ? name : void 0;
+}
+function Media({ code, lang }) {
+  const [phase, setPhase] = import_react15.default.useState("idle");
+  import_react15.default.useEffect(() => {
+    if (phase !== "loading") return;
+    const timer = setTimeout(() => setPhase((current) => current === "loading" ? "timeout" : current), 2e4);
+    return () => clearTimeout(timer);
+  }, [phase]);
+  const spec = parseJsonObject(code);
+  if (!isRecord(spec)) return errBox("\u5A92\u4F53\u56F4\u680F\u9700\u8981 JSON \u5BF9\u8C61", "\u8BF7\u586B\u5199 src\u3002");
+  let url;
+  try {
+    url = new URL(safeUrl(spec.src));
+  } catch {
+    return errBox("\u5A92\u4F53\u5730\u5740\u65E0\u6548", "\u8BF7\u586B\u5199\u6307\u5411\u6587\u4EF6\u7684 HTTPS \u5730\u5740\u3002");
+  }
+  const type = mediaType(lang, spec.type, url.pathname);
+  if (!type) return errBox("\u65E0\u6CD5\u8BC6\u522B\u5A92\u4F53\u7C7B\u578B", "\u8BF7\u5C06 type \u8BBE\u4E3A image\u3001video \u6216 audio\uFF0C\u6216\u8005\u4F7F\u7528\u5E26\u6709\u660E\u786E\u6587\u4EF6\u540E\u7F00\u7684\u94FE\u63A5\u3002");
+  const name = mediaNames[type];
+  const alt = typeof spec.alt === "string" && spec.alt.trim() ? spec.alt : name;
+  const title = typeof spec.title === "string" && spec.title.trim() ? spec.title : alt;
+  const theme = ["light", "dark"].includes(spec.theme) ? spec.theme : "auto";
+  const active = phase === "loading" || phase === "ready";
+  const failed = phase === "error" || phase === "timeout";
+  const ready = () => setPhase((current) => current === "loading" ? "ready" : current);
+  const error = () => setPhase((current) => current === "loading" || current === "ready" ? "error" : current);
+  const attributes = { src: url.href, hidden: phase !== "ready", className: "dshic-media-asset", onError: error };
+  const asset = type === "image" ? h8("img", { ...attributes, alt, decoding: "async", referrerPolicy: "no-referrer", onLoad: ready }) : h8(type, { ...attributes, "aria-label": title, controls: true, preload: "metadata", playsInline: type === "video" ? true : void 0, onLoadedMetadata: ready });
+  return h8(
     "figure",
-    { style: { ...shell, ...themeStyle(spec.theme), margin: 0 } },
-    typeof spec.title === "string" && h7("figcaption", null, spec.title),
-    opened ? h7(element, {
-      src,
-      alt,
-      controls: tag !== "image",
-      preload: tag === "image" ? void 0 : "none",
-      referrerPolicy: "no-referrer",
-      style: { maxWidth: "100%", height: "auto" }
-    }) : h7("button", { type: "button", onClick: () => setOpened(true) }, "\u52A0\u8F7D\u5A92\u4F53 \xB7 " + new URL(src).hostname),
-    opened && h7("button", { type: "button", onClick: () => setOpened(false) }, "\u5173\u95ED\u5A92\u4F53")
+    { className: "dshic-media", "data-layout-theme": theme },
+    h8("figcaption", null, title),
+    active && asset,
+    phase === "loading" && h8("div", { role: "status", className: "dshic-media-message" }, "\u6B63\u5728\u52A0\u8F7D" + name + "\u2026"),
+    failed && h8(
+      "div",
+      { role: "alert", className: "dshic-media-message" },
+      h8("strong", null, name + (phase === "timeout" ? "\u52A0\u8F7D\u8D85\u65F6" : "\u52A0\u8F7D\u5931\u8D25")),
+      h8("div", null, "\u8BF7\u68C0\u67E5\u94FE\u63A5\u662F\u5426\u6307\u5411\u53EF\u8BBF\u95EE\u7684\u5A92\u4F53\u6587\u4EF6\uFF0C\u6216\u6362\u4E00\u4E2A\u6D4F\u89C8\u5668\u652F\u6301\u7684\u683C\u5F0F\u3002")
+    ),
+    h8(
+      "div",
+      { className: "dshic-media-actions" },
+      !active && h8("button", { type: "button", onClick: () => setPhase("loading") }, failed ? "\u91CD\u8BD5\u52A0\u8F7D" : "\u52A0\u8F7D\u5A92\u4F53 \xB7 " + url.hostname),
+      phase !== "idle" && h8("button", { type: "button", onClick: () => setPhase("idle") }, "\u5173\u95ED\u5A92\u4F53")
+    )
   );
 }
 
@@ -8592,16 +8631,16 @@ function FenceLayer(props) {
   } catch {
     return errBox(entry.error, "");
   }
-  return import_react15.default.createElement(
+  return import_react16.default.createElement(
     FenceBoundary,
     { key: lang + ":" + code, code, lang },
-    import_react15.default.createElement(entry.render, { code, lang, defaults: entry.defaults })
+    import_react16.default.createElement(entry.render, { code, lang, defaults: entry.defaults })
   );
 }
 
 // src/components/layout/styles.js
 var layoutStyles = `
-.dshic-layout {
+.dshic-layout,.dshic-media {
   color-scheme: light;
   --dshic-surface: light-dark(#f1f4f9,#1d2534);
   --dshic-tile: light-dark(#fff,#273243);
@@ -8622,9 +8661,9 @@ var layoutStyles = `
   text-shadow: none;
   overflow-wrap: anywhere;
 }
-body[data-ds-dark-theme] .dshic-layout[data-layout-theme="auto"],
-.dshic-layout[data-layout-theme="dark"] { color-scheme: dark; }
-.dshic-layout[data-layout-theme="light"] { color-scheme: light; }
+body[data-ds-dark-theme] :is(.dshic-layout,.dshic-media)[data-layout-theme="auto"],
+:is(.dshic-layout,.dshic-media)[data-layout-theme="dark"] { color-scheme: dark; }
+:is(.dshic-layout,.dshic-media)[data-layout-theme="light"] { color-scheme: light; }
 
 .dshic-layout:is([data-layout-kind="divider"],[data-layout-kind="spacer"]) {
   border: 0;
@@ -8696,7 +8735,7 @@ body[data-ds-dark-theme] .dshic-layout[data-layout-theme="auto"],
   font-variant-numeric: tabular-nums;
 }
 .dshic-layout-controls > span { color: var(--dshic-muted); }
-.dshic-layout .dshic-layout-controls > button {
+:is(.dshic-layout .dshic-layout-controls,.dshic-media .dshic-media-actions) > button {
   min-height: 36px;
   padding: 5px 12px;
   border: 1px solid var(--dshic-edge);
@@ -8713,14 +8752,51 @@ body[data-ds-dark-theme] .dshic-layout[data-layout-theme="auto"],
   cursor: default;
 }
 .dshic-layout .dshic-layout-controls > button:enabled:hover,
+.dshic-media .dshic-media-actions > button:hover,
 .dshic-layout .dshic-layout-accordion > details > summary:hover {
   background: color-mix(in srgb, var(--dshic-tile) 90%, var(--dshic-accent));
 }
 .dshic-layout .dshic-layout-controls > button:focus-visible,
+.dshic-media .dshic-media-actions > button:focus-visible,
 .dshic-layout .dshic-layout-accordion > details > summary:focus-visible {
   outline: 2px solid var(--dshic-accent);
   outline-offset: 2px;
 }
+`;
+
+// src/components/display/media-styles.js
+var mediaStyles = `
+figure.dshic-media {
+  display: grid;
+  gap: 10px;
+  margin-inline: 0;
+  justify-items: start;
+}
+.dshic-media > figcaption { margin: 0; font-weight: 650; color: inherit; }
+.dshic-media > .dshic-media-asset {
+  box-sizing: border-box;
+  display: block;
+  max-width: 100%;
+  max-height: min(56vh, 24rem);
+  width: auto;
+  height: auto;
+  margin: 0;
+  object-fit: contain;
+  border-radius: 9px;
+}
+.dshic-media > audio.dshic-media-asset { width: min(100%, 28rem); min-height: 44px; }
+.dshic-media > .dshic-media-asset[hidden] { display: none; }
+.dshic-media-message {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--dshic-edge);
+  border-radius: 9px;
+  background: var(--dshic-tile);
+  color: var(--dshic-muted);
+}
+.dshic-media-message strong { color: inherit; }
+.dshic-media-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 `;
 
 // src/client.js
@@ -8738,7 +8814,8 @@ function installCodeFont() {
     el.textContent = [
       '[class*="_markdown_"] pre,[data-markdown-variant] pre{font-size:1em !important;line-height:1.68 !important}',
       '[class*="_markdown_"] pre code{font-size:inherit !important}',
-      layoutStyles
+      layoutStyles,
+      mediaStyles
     ].join("");
     document.head.appendChild(el);
     return function() {

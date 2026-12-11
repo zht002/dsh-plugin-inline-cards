@@ -1,5 +1,5 @@
 export const layoutStyles = `
-.dshic-layout {
+.dshic-layout,.dshic-media {
   color-scheme: light;
   --dshic-surface: light-dark(#f1f4f9,#1d2534);
   --dshic-tile: light-dark(#fff,#273243);
@@ -20,9 +20,9 @@ export const layoutStyles = `
   text-shadow: none;
   overflow-wrap: anywhere;
 }
-body[data-ds-dark-theme] .dshic-layout[data-layout-theme="auto"],
-.dshic-layout[data-layout-theme="dark"] { color-scheme: dark; }
-.dshic-layout[data-layout-theme="light"] { color-scheme: light; }
+body[data-ds-dark-theme] :is(.dshic-layout,.dshic-media)[data-layout-theme="auto"],
+:is(.dshic-layout,.dshic-media)[data-layout-theme="dark"] { color-scheme: dark; }
+:is(.dshic-layout,.dshic-media)[data-layout-theme="light"] { color-scheme: light; }
 
 .dshic-layout:is([data-layout-kind="divider"],[data-layout-kind="spacer"]) {
   border: 0;
@@ -94,7 +94,7 @@ body[data-ds-dark-theme] .dshic-layout[data-layout-theme="auto"],
   font-variant-numeric: tabular-nums;
 }
 .dshic-layout-controls > span { color: var(--dshic-muted); }
-.dshic-layout .dshic-layout-controls > button {
+:is(.dshic-layout .dshic-layout-controls,.dshic-media .dshic-media-actions) > button {
   min-height: 36px;
   padding: 5px 12px;
   border: 1px solid var(--dshic-edge);
@@ -111,10 +111,12 @@ body[data-ds-dark-theme] .dshic-layout[data-layout-theme="auto"],
   cursor: default;
 }
 .dshic-layout .dshic-layout-controls > button:enabled:hover,
+.dshic-media .dshic-media-actions > button:hover,
 .dshic-layout .dshic-layout-accordion > details > summary:hover {
   background: color-mix(in srgb, var(--dshic-tile) 90%, var(--dshic-accent));
 }
 .dshic-layout .dshic-layout-controls > button:focus-visible,
+.dshic-media .dshic-media-actions > button:focus-visible,
 .dshic-layout .dshic-layout-accordion > details > summary:focus-visible {
   outline: 2px solid var(--dshic-accent);
   outline-offset: 2px;

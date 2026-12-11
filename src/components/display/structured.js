@@ -1,6 +1,6 @@
 import React from 'react';
 import { parseJsonObject } from '../../core/parser.js';
-import { isRecord, safeUrl } from '../../core/security.js';
+import { isRecord } from '../../core/security.js';
 import { errBox } from '../../core/error.js';
 import { themeStyle } from '../../themes/theme.js';
 
@@ -28,22 +28,3 @@ export function Structured({ code, lang }) {
             content(item.value ?? item.status), item.unit && ' ' + content(item.unit)));
       })));
 }
-
-export function Media({ code, lang }) {
-  const [opened,setOpened] = React.useState(false);
-  const spec = parseJsonObject(code);
-  if (!isRecord(spec)) return errBox('媒体围栏需要 JSON 对象','');
-  const tag = lang === 'media' ? spec.type : lang;
-  if (!['image','video','audio'].includes(tag)) return errBox('未知媒体类型','');
-  let src;
-  try { src = safeUrl(spec.src); } catch { return errBox('媒体地址无效','只支持 HTTPS 地址'); }
-  const alt = typeof spec.alt === 'string' ? spec.alt : '回复中的媒体';
-  const element = tag === 'image' ? 'img' : tag;
-  return h('figure',{style:{...shell,...themeStyle(spec.theme),margin:0}},
-    typeof spec.title === 'string' && h('figcaption',null,spec.title),
-    opened ? h(element,{src,alt,controls:tag!=='image',preload:tag==='image'?undefined:'none',
-      referrerPolicy:'no-referrer',style:{maxWidth:'100%',height:'auto'}})
-      : h('button',{type:'button',onClick:()=>setOpened(true)},'加载媒体 · '+new URL(src).hostname),
-    opened && h('button',{type:'button',onClick:()=>setOpened(false)},'关闭媒体'));
-}
-

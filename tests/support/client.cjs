@@ -7,6 +7,7 @@ function createClient(browser = {}) {
   const mock = {
     Component, createElement: (type, props, ...children) => ({type,props:props ?? {},children}),
     useMemo(factory) { return factory(); },
+    useEffect() {},
     useState(initial) {
       const index = cursor++;
       if (!(index in hooks)) hooks[index] = typeof initial === 'function' ? initial() : initial;

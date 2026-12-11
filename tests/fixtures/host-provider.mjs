@@ -24,6 +24,9 @@ const response = [
   fence('architecture',{title:'Fixture architecture',nodes:['one','two'],edges:[['one','two','next']]}),
   fence('yaml','fixture: Fixture YAML item'),
   fence('image',{src:'https://example.com/image.png'}),
+  fence('media',{src:'https://media-fixture.invalid/sample.png',title:'Fixture media image'}),
+  fence('video',{src:'https://media-fixture.invalid/sample.webm',title:'Fixture media video'}),
+  fence('audio',{src:'https://media-fixture.invalid/sample.wav',title:'Fixture media audio'}),
   'End of fixture reply.',
 ].join('\n\n');
 class Fixture extends LlmAdapter {

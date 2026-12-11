@@ -8,7 +8,8 @@ import { TreeView } from '../components/diagrams/tree.js';
 import { DataTable } from '../components/display/table.js';
 import { TabsView, Timeline, Callout } from '../components/display/text.js';
 import { Layout, layoutNames } from '../components/layout/index.js';
-import { Structured, Media } from '../components/display/structured.js';
+import { Structured } from '../components/display/structured.js';
+import { Media } from '../components/display/media.js';
 import { LIMITS } from './security.js';
 import { parseJsonObject } from './parser.js';
 

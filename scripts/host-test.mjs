@@ -50,6 +50,7 @@ async function probe(browser,phase,version) {
   });
   const closed = once(child,'close');
   const errors = [];
+  const mediaRequests = [];
   let hostLog = '';
   const capture=chunk=>{ hostLog=(hostLog+chunk).slice(-12000); };
   child.stdout.on('data',capture);
@@ -72,6 +73,7 @@ async function probe(browser,phase,version) {
     page=await browser.newPage({ viewport:{width:1024,height:800},acceptDownloads:true });
     const origin = new URL(address).origin;
     await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    await page.route('https://media-fixture.invalid/*',route=>serveMedia(route,mediaRequests));
     page.on('pageerror',error=>errors.push(error.message));
     page.on('console',msg=>{ if (msg.type()==='error'&&!msg.text().includes('ERR_FAILED')) errors.push(msg.text()); });
     await page.goto(address,{waitUntil:'domcontentloaded'});
@@ -124,6 +126,7 @@ async function probe(browser,phase,version) {
         assert.ok(box && box.width <= 430);
         await page.getByRole('button',{name:'加载媒体 · example.com',exact:true}).waitFor();
         assert.equal(await page.locator('img[src^="https://example.com/"]').count(),0);
+        if (phase==='preview') await verifyMedia(page,mediaRequests);
       } else {
         assert.equal(await page.getByRole('button',{name:'导出 SVG'}).count(),0);
       }
@@ -139,6 +142,62 @@ async function probe(browser,phase,version) {
     child.kill();
     await closed;
   }
+}
+
+async function serveMedia(route,requests) {
+  const file=new URL(route.request().url()).pathname;
+  requests.push(file);
+  if (file==='/sample.png') {
+    if (requests.filter(name=>name===file).length===1) return route.abort();
+    return route.fulfill({contentType:'image/svg+xml',
+      body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"><rect width="32" height="24" fill="#3b526e"/></svg>'});
+  }
+  if (file==='/sample.webm') {
+    return route.fulfill({contentType:'video/webm',path:join(root,'tests/fixtures/media-sample.webm')});
+  }
+  if (file==='/sample.wav') {
+    const wave=Buffer.alloc(44+8000);
+    wave.write('RIFF',0);
+    wave.writeUInt32LE(wave.length-8,4);
+    wave.write('WAVEfmt ',8);
+    wave.writeUInt32LE(16,16);
+    wave.writeUInt16LE(1,20);
+    wave.writeUInt16LE(1,22);
+    wave.writeUInt32LE(8000,24);
+    wave.writeUInt32LE(8000,28);
+    wave.writeUInt16LE(1,32);
+    wave.writeUInt16LE(8,34);
+    wave.write('data',36);
+    wave.writeUInt32LE(wave.length-44,40);
+    wave.fill(128,44);
+    return route.fulfill({contentType:'audio/wav',body:wave});
+  }
+  return route.abort();
+}
+
+async function verifyMedia(page,requests) {
+  const panel=name=>page.locator('figure.dshic-media').filter({hasText:'Fixture media '+name});
+  assert.deepEqual(requests,[]);
+  const picture=panel('image');
+  await picture.getByRole('button',{name:/^加载媒体/}).click();
+  await picture.getByRole('alert').filter({hasText:'图片加载失败'}).waitFor({state:'visible'});
+  assert.equal(await picture.locator('img').count(),0);
+  await picture.getByRole('button',{name:'重试加载'}).click();
+  const image=picture.locator('img');
+  await image.waitFor({state:'visible'});
+  assert.equal(await image.evaluate(element=>element.naturalWidth),32);
+  await picture.getByRole('button',{name:'关闭媒体'}).click();
+  assert.equal(await picture.locator('img').count(),0);
+  for (const type of ['video','audio']) {
+    const figure=panel(type);
+    await figure.getByRole('button',{name:/^加载媒体/}).click();
+    const player=figure.locator(type);
+    await player.waitFor({state:'visible'});
+    assert.ok(await player.evaluate(element=>element.readyState >= 1 && element.duration>0 && element.paused));
+    await figure.getByRole('button',{name:'关闭媒体'}).click();
+    assert.equal(await figure.locator(type).count(),0);
+  }
+  console.log('PASS media privacy, failure, retry, image decoding and audio/video metadata');
 }
 
 async function verifyLayout(page) {

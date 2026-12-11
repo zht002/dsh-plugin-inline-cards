@@ -44,7 +44,7 @@
 ## 安装
 
 ```powershell
-dsh plugin --profile desktop add "file:C:/你的路径/dsh-plugin-inline-cards-0.3.0-preview.3.tgz"
+dsh plugin --profile desktop add "file:C:/你的路径/dsh-plugin-inline-cards-0.3.0-preview.4.tgz"
 ```
 
 退出并重新打开 DSH。完整步骤见 [安装、升级与回滚](docs/install.md)。
