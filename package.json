@@ -38,7 +38,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/OWNER/dsh-plugin-inline-cards.git"
+    "url": "https://github.com/zht002/dsh-plugin-inline-cards.git"
   },
   "keywords": [
     "dsh",
@@ -47,5 +47,9 @@
     "markdown",
     "fence",
     "ui"
-  ]
+  ],
+  "homepage": "https://github.com/zht002/dsh-plugin-inline-cards#readme",
+  "bugs": {
+    "url": "https://github.com/zht002/dsh-plugin-inline-cards/issues"
+  }
 }
