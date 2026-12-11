@@ -46,12 +46,55 @@ __export(client_exports, {
   TreeView: () => TreeView,
   apply: () => apply,
   inject: () => inject,
-  installCodeFont: () => installCodeFont
+  installCodeFont: () => installCodeFont,
+  registerComponent: () => registerComponent
 });
 module.exports = __toCommonJS(client_exports);
 
 // src/components/input/fields.js
 var import_react = __toESM(require("react"), 1);
+
+// src/core/security.js
+var LIMITS = Object.freeze({ blockBytes: 65536, treeRows: 2e3, chartPoints: 2e3, tableRows: 500, tableCells: 8e3, flowNodes: 200, cardSteps: 20, cardWidgets: 30, textRows: 600 });
+function byteLen(str) {
+  try {
+    return new TextEncoder().encode(str).length;
+  } catch (e) {
+    return str.length;
+  }
+}
+var blocked = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
+function isSafeKey(key) {
+  return typeof key === "string" && key.length > 0 && key.length <= 128 && !blocked.has(key);
+}
+var isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+function safeData(value) {
+  const pending = [[value, 0]];
+  let count = 0;
+  while (pending.length) {
+    const [item, depth] = pending.pop();
+    if (++count > 16e3 || depth > 24) throw Error("\u6570\u636E\u6DF1\u5EA6\u6216\u5927\u5C0F\u8D85\u9650");
+    if (typeof item === "number" && !Number.isFinite(item)) throw Error("\u53EA\u652F\u6301\u6709\u9650\u6570\u503C");
+    if (item && typeof item === "object") {
+      for (const [key, child] of Object.entries(item)) {
+        if (blocked.has(key)) throw Error("\u7981\u6B62\u539F\u578B\u952E");
+        pending.push([child, depth + 1]);
+      }
+    }
+  }
+  return value;
+}
+function safeUrl(input) {
+  if (typeof input !== "string" || input.length > 2048 || /[\u0000-\u0020\u007f]/u.test(input)) throw Error("\u7F51\u5740\u683C\u5F0F\u65E0\u6548");
+  const url = new URL(input);
+  if (url.protocol !== "https:" || url.username || url.password) throw Error("\u4EC5\u652F\u6301\u65E0\u51ED\u636E HTTPS \u5730\u5740");
+  return url.href;
+}
+function isDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
 
 // src/themes/tokens.js
 var S = {
@@ -98,14 +141,14 @@ var S = {
 
 // src/components/input/fields.js
 var h = import_react.default.createElement;
-var missing = (value) => value === void 0 || value === null || value === "" || value === false || Array.isArray(value) && value.length === 0;
+var missing = (value) => value === void 0 || value === null || value === "" || Array.isArray(value) && value.length === 0;
 function fieldError(widget, value) {
-  if (missing(value)) return widget.required ? "\u8BF7\u586B\u5199 " + (widget.label ?? widget.id ?? "\u5FC5\u586B\u9879") : "";
+  if (missing(value) || value === false && (widget.type === "checkbox" || widget.type === "switch")) return widget.required ? "\u8BF7\u586B\u5199 " + (widget.label ?? widget.id ?? "\u5FC5\u586B\u9879") : "";
   if (widget.type === "number" || widget.type === "slider") {
     if (!Number.isFinite(value)) return "\u8BF7\u8F93\u5165\u6709\u9650\u6570\u503C";
     if (value < (widget.min ?? -Infinity) || value > (widget.max ?? Infinity)) return "\u6570\u503C\u8D85\u51FA\u8303\u56F4";
   }
-  if (widget.type === "date" && (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < (widget.min ?? "") || value > (widget.max ?? "\uFFFF"))) return "\u65E5\u671F\u65E0\u6548\u6216\u8D85\u51FA\u8303\u56F4";
+  if (widget.type === "date" && (!isDate(value) || value < (widget.min ?? "") || value > (widget.max ?? "\uFFFF"))) return "\u65E5\u671F\u65E0\u6548\u6216\u8D85\u51FA\u8303\u56F4";
   return "";
 }
 function nativeField(widget, key, value, update, reset) {
@@ -228,43 +271,6 @@ var FenceBoundary = class extends import_react2.default.Component {
   }
 };
 
-// src/core/security.js
-var LIMITS = { blockBytes: 65536, treeRows: 2e3, chartPoints: 2e3, tableRows: 500, flowNodes: 200, cardSteps: 20, cardWidgets: 30 };
-function byteLen(str) {
-  try {
-    return new TextEncoder().encode(str).length;
-  } catch (e) {
-    return str.length;
-  }
-}
-var blocked = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
-function isSafeKey(key) {
-  return typeof key === "string" && key.length > 0 && key.length <= 128 && !blocked.has(key);
-}
-var isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-function safeData(value) {
-  const pending = [[value, 0]];
-  let count = 0;
-  while (pending.length) {
-    const [item, depth] = pending.pop();
-    if (++count > 16e3 || depth > 24) throw Error("\u6570\u636E\u6DF1\u5EA6\u6216\u5927\u5C0F\u8D85\u9650");
-    if (typeof item === "number" && !Number.isFinite(item)) throw Error("\u53EA\u652F\u6301\u6709\u9650\u6570\u503C");
-    if (item && typeof item === "object") {
-      for (const [key, child] of Object.entries(item)) {
-        if (blocked.has(key)) throw Error("\u7981\u6B62\u539F\u578B\u952E");
-        pending.push([child, depth + 1]);
-      }
-    }
-  }
-  return value;
-}
-function safeUrl(input) {
-  if (typeof input !== "string" || input.length > 2048 || /[\u0000-\u0020\u007f]/u.test(input)) throw Error("\u7F51\u5740\u683C\u5F0F\u65E0\u6548");
-  const url = new URL(input);
-  if (url.protocol !== "https:" || url.username || url.password) throw Error("\u4EC5\u652F\u6301\u65E0\u51ED\u636E HTTPS \u5730\u5740");
-  return url.href;
-}
-
 // src/core/parser.js
 var cache = /* @__PURE__ */ new Map();
 var MAX_CACHE_ENTRIES = 24;
@@ -299,9 +305,11 @@ var ALIAS = { t: "type", l: "label", i: "id", o: "options", u: "unit", d: "digit
 function expandAliases(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return obj;
   var out = /* @__PURE__ */ Object.create(null);
-  Object.keys(obj).forEach(function(k) {
-    out[Object.hasOwn(ALIAS, k) ? ALIAS[k] : k] = obj[k];
-  });
+  Object.assign(out, obj);
+  for (const [short, long] of Object.entries(ALIAS)) {
+    if (Object.hasOwn(obj, short) && !Object.hasOwn(obj, long)) out[long] = obj[short];
+    delete out[short];
+  }
   return out;
 }
 function parseCard(code) {
@@ -339,8 +347,15 @@ function widgets(value) {
     if (["number", "slider"].includes(item.type)) for (const key of ["min", "max", "step", "value"]) {
       if (item[key] !== void 0 && !Number.isFinite(item[key])) throw Error("\u6570\u503C\u63A7\u4EF6\u53C2\u6570\u5FC5\u987B\u662F\u6709\u9650\u6570\u503C");
     }
-    if (item.type === "number" && (item.min ?? -Infinity) > (item.max ?? Infinity)) throw Error("\u6570\u503C\u8303\u56F4\u65E0\u6548");
+    if (item.type === "number" && ((item.step ?? 1) <= 0 || (item.min ?? -Infinity) > (item.max ?? Infinity))) throw Error("\u6570\u503C\u8303\u56F4\u65E0\u6548");
     if (item.type === "slider" && ((item.step ?? 1) <= 0 || (item.min ?? 0) > (item.max ?? 100))) throw Error("\u6ED1\u5757\u8303\u56F4\u65E0\u6548");
+    if (item.type === "date") {
+      for (const key of ["min", "max", "value"]) {
+        if (item[key] !== void 0 && item[key] !== "" && !isDate(item[key])) throw Error("\u65E5\u671F\u683C\u5F0F\u65E0\u6548");
+      }
+      if (item.min && item.max && item.min > item.max) throw Error("\u65E5\u671F\u8303\u56F4\u65E0\u6548");
+    }
+    if (item.required !== void 0 && typeof item.required !== "boolean") throw Error("required \u5FC5\u987B\u662F\u5E03\u5C14\u503C");
     return item;
   });
 }
@@ -365,15 +380,15 @@ function validateCard(data) {
 }
 
 // src/core/state.js
-function fieldKey(widget, index) {
-  return widget.id || "w" + index;
+function fieldKey(widget, index, stepIndex = 0) {
+  return widget.id || (stepIndex ? "step" + stepIndex + "-w" : "w") + index;
 }
 function stateFields(steps) {
   const allowed = /* @__PURE__ */ new Set();
   const sensitive = /* @__PURE__ */ new Set();
-  for (const step of steps) {
+  for (const [stepIndex, step] of steps.entries()) {
     step.widgets.forEach((widget, index) => {
-      const key = fieldKey(widget, index);
+      const key = fieldKey(widget, index, stepIndex);
       allowed.add(key);
       if (widget.sensitive || widget.inputType === "password") sensitive.add(key);
     });
@@ -481,7 +496,8 @@ function parseTabs(text3) {
   return tabs.length ? tabs : null;
 }
 function renderLines(text3) {
-  var raw = String(text3 || "").split("\n");
+  var raw = String(text3 || "").split("\n", LIMITS.textRows + 1);
+  if (raw.length > LIMITS.textRows) return [errBox("\u6587\u672C\u884C\u6570\u8D85\u9650", "\u6700\u591A 600 \u884C")];
   var out = [];
   raw.forEach(function(line2, i) {
     var trimmed = line2.replace(/\s+$/, "");
@@ -491,7 +507,7 @@ function renderLines(text3) {
     }
     var m = trimmed.match(/^(\s*)[-*•·]\s+(.*)$/);
     if (m) {
-      var depth = Math.floor(m[1].replace(/\t/g, "  ").length / 2);
+      var depth = Math.min(12, Math.floor(m[1].replace(/\t/g, "  ").length / 2));
       out.push(import_react3.default.createElement("div", { key: "li" + i, style: { display: "flex", gap: "0.55em", alignItems: "baseline", paddingLeft: depth * 1.1 + "em" } }, [
         import_react3.default.createElement("span", { key: "d", style: { opacity: 0.5, flex: "none" } }, "\u2022"),
         import_react3.default.createElement("span", { key: "t", style: { whiteSpace: "pre-wrap", flex: "1" } }, m[2])
@@ -503,9 +519,10 @@ function renderLines(text3) {
   return out;
 }
 function TabsView(props) {
+  const idxPair = import_react3.default.useState(0);
   var tabs = parseTabs(props && typeof props.code === "string" ? props.code : "");
   if (!tabs) return errBox("tabs \u9700\u8981\u5206\u6BB5", "\u6BCF\u6BB5\u7528 == \u6807\u9898 \u5F00\u5934");
-  var idxPair = import_react3.default.useState(0);
+  if (tabs.length > 40) return errBox("\u6807\u7B7E\u6570\u8D85\u9650", "\u6700\u591A 40 \u4E2A\u6807\u7B7E");
   var idx = Math.min(idxPair[0], tabs.length - 1);
   var setIdx = idxPair[1];
   function onKeyDown(e) {
@@ -562,11 +579,12 @@ function parseTimeline(text3) {
 }
 function Timeline(props) {
   var items = parseTimeline(props && typeof props.code === "string" ? props.code : "");
+  if (items.length > 300) return errBox("timeline \u884C\u6570\u8D85\u9650", "\u6700\u591A 300 \u884C");
   if (!items.length) return errBox("timeline \u4E3A\u7A7A", "\u6BCF\u884C\uFF1A\u65F6\u95F4 | \u6807\u9898 | \u72B6\u6001");
   function dot(status) {
     var s = String(status || "").toLowerCase();
     if (s === "ok" || s === "done" || s === "pass") return "rgba(62,207,142,.95)";
-    if (s === "warn" || s === "wip") return "rgba(201,134,26,.95)";
+    if (s === "warn" || s === "wip" || s === "warning") return "rgba(201,134,26,.95)";
     if (s === "err" || s === "fail" || s === "error") return "rgba(214,83,79,.95)";
     return "rgba(76,141,255,.95)";
   }
@@ -606,6 +624,7 @@ function Callout(props) {
 
 // src/core/storage.js
 var PREFIX = "dsh-inline-cards:v2:";
+var STATE_VERSION = 3;
 var TTL = 30 * 864e5;
 var MAX_RECORD = 48 * 1024;
 var MAX_TOTAL = 512 * 1024;
@@ -623,6 +642,7 @@ function storage() {
     return null;
   }
 }
+var valid = (record, now) => record && (record.v === 2 || record.v === STATE_VERSION) && Number.isFinite(record.savedAt) && record.savedAt <= now + 6e4 && record.savedAt + TTL >= now;
 function clean(store, now, nextKey, nextSize) {
   const keep = [];
   for (let i = store.length - 1; i >= 0; i--) {
@@ -631,7 +651,7 @@ function clean(store, now, nextKey, nextSize) {
     try {
       const raw = store.getItem(key);
       const record = raw.length <= MAX_RECORD ? JSON.parse(raw) : null;
-      if (!record || record.v !== 2 || !Number.isFinite(record.savedAt) || record.savedAt + TTL < now) store.removeItem(key);
+      if (!valid(record, now)) store.removeItem(key);
       else keep.push({ key, size: raw.length, savedAt: record.savedAt });
     } catch {
       store.removeItem(key);
@@ -657,13 +677,25 @@ function loadCard(identity, code, fields) {
   if (!key) return null;
   try {
     const store = storage(), raw = store?.getItem(key);
-    if (!raw || raw.length > MAX_RECORD) return null;
-    const record = JSON.parse(raw);
-    if (record?.v !== 2 || !Number.isFinite(record.savedAt) || record.savedAt + TTL < Date.now() || record.signature !== signature(code)) {
+    if (!raw) return null;
+    if (raw.length > MAX_RECORD) {
       store.removeItem(key);
       return null;
     }
-    return { values: filterState(record.values, fields), step: Number.isSafeInteger(record.step) ? record.step : 0, done: record.done === true };
+    const record = JSON.parse(raw);
+    if (!valid(record, Date.now()) || record.signature !== signature(code)) {
+      store.removeItem(key);
+      return null;
+    }
+    const state = { values: filterState(record.values, fields), step: Number.isSafeInteger(record.step) ? record.step : 0, done: record.done === true };
+    if (record.v === 2) {
+      const migrated = JSON.stringify({ v: STATE_VERSION, savedAt: record.savedAt, signature: record.signature, ...state });
+      if (migrated.length <= MAX_RECORD) try {
+        store.setItem(key, migrated);
+      } catch {
+      }
+    }
+    return state;
   } catch {
     return null;
   }
@@ -673,7 +705,7 @@ function saveCard(identity, code, values, step, done, fields) {
   if (!key || !store) return;
   try {
     const savedAt = Date.now();
-    const raw = JSON.stringify({ v: 2, savedAt, signature: signature(code), values: filterState(values, fields), step, done });
+    const raw = JSON.stringify({ v: STATE_VERSION, savedAt, signature: signature(code), values: filterState(values, fields), step, done });
     if (raw.length > MAX_RECORD) {
       store.removeItem(key);
       return;
@@ -707,7 +739,7 @@ function optionLabel(o) {
   if (o && o.label != null) return o.label;
   return String(o && o.value != null ? o.value : o);
 }
-function renderWidget(w, key, values, setValue, reset) {
+function renderWidget(w, key, values, setValue, reset, bindings) {
   var id = w.id || key;
   var value = values[id];
   var multi = w.type === "multi";
@@ -772,13 +804,13 @@ function renderWidget(w, key, values, setValue, reset) {
       }
     }));
   } else if (w.type === "metric") {
-    var mv = evalExpr(w.value, values, 0);
+    var mv = evalExpr(w.value, bindings, 0);
     body.push(import_react4.default.createElement("div", { key: "mv", style: S.metricRow }, [
       import_react4.default.createElement("span", { key: "n", style: S.metricNum }, fmtNum(mv, w.digits)),
       w.unit ? import_react4.default.createElement("span", { key: "u", style: S.metricUnit }, w.unit) : null
     ]));
   } else if (w.type === "progress") {
-    var pv = numOf(evalExpr(w.value, values, 0));
+    var pv = numOf(evalExpr(w.value, bindings, 0));
     var pmax = typeof w.max === "number" ? w.max : 100;
     var pct = pmax > 0 && Number.isFinite(pv) ? Math.max(0, Math.min(100, pv / pmax * 100)) : 0;
     body.push(import_react4.default.createElement("div", { key: "pb", style: S.progressTrack }, [
@@ -786,7 +818,7 @@ function renderWidget(w, key, values, setValue, reset) {
     ]));
     body.push(import_react4.default.createElement("div", { key: "pl", style: S.progressLabel }, fmtNum(pv, 0) + " / " + fmtNum(pmax, 0)));
   } else if (w.type === "badge") {
-    var bv = w.text !== void 0 ? evalExpr(w.text, values, 0) : evalExpr(w.value, values, 0);
+    var bv = w.text !== void 0 ? evalExpr(w.text, bindings, 0) : evalExpr(w.value, bindings, 0);
     body.push(import_react4.default.createElement("span", { key: "bg", style: S.badgeChip }, String(bv === void 0 || bv === null ? "" : bv)));
   } else {
     body.push(import_react4.default.createElement("div", { key: "u", style: S.hint }, "\u672A\u77E5\u63A7\u4EF6\u7C7B\u578B: " + String(w.type)));
@@ -797,9 +829,10 @@ function renderWidget(w, key, values, setValue, reset) {
 }
 function summaryRows(data, values) {
   var labels = /* @__PURE__ */ Object.create(null);
-  normalise(data).forEach(function(st) {
-    (st.widgets || []).forEach(function(w) {
-      if (w && w.id) labels[w.id] = w.label || w.id;
+  normalise(data).forEach(function(st, stepIndex) {
+    st.widgets.forEach(function(w, index) {
+      const key = fieldKey(w, index, stepIndex);
+      labels[key] = w.label || key;
     });
   });
   var rows = [];
@@ -831,15 +864,17 @@ function InlineCard(props) {
   var step = steps[idx] || {};
   var widgets2 = Array.isArray(step.widgets) ? step.widgets : [];
   var defaults = /* @__PURE__ */ Object.create(null);
-  steps.forEach(function(st) {
-    (st.widgets || []).forEach(function(w) {
-      if (!w || !w.id || fields.sensitive.has(w.id)) return;
+  steps.forEach(function(st, stepIndex2) {
+    st.widgets.forEach(function(w, index) {
+      const key = fieldKey(w, index, stepIndex2);
+      if (fields.sensitive.has(key)) return;
       if (w.type === "radio" || w.type === "multi") return;
-      if (w.value !== void 0 && typeof w.value !== "object") defaults[w.id] = w.value;
-      else if (w.type === "slider" && typeof w.min === "number") defaults[w.id] = w.min;
+      if (w.value !== void 0 && typeof w.value !== "object") defaults[key] = w.value;
+      else if (w.type === "slider") defaults[key] = w.min ?? 0;
     });
   });
-  var view2 = Object.assign({}, defaults, values);
+  var view2 = Object.assign(/* @__PURE__ */ Object.create(null), defaults, values);
+  const bindings = Object.fromEntries(Object.entries(view2).filter(([key]) => !fields.sensitive.has(key)));
   function persist(v, s, d) {
     saveCard(identity, code, v, s, d, fields);
   }
@@ -863,7 +898,7 @@ function InlineCard(props) {
       persist(values, idx, false);
       return;
     }
-    const problem = widgets2.map((widget, index) => fieldError(widget, view2[widget.id || "w" + index])).find(Boolean);
+    const problem = widgets2.map((widget, index) => fieldError(widget, view2[fieldKey(widget, index, idx)])).find(Boolean);
     if (problem) {
       setValidation(problem);
       return;
@@ -885,7 +920,7 @@ function InlineCard(props) {
   if (step.title) body.push(import_react4.default.createElement("div", { key: "st", style: S.stepTitle }, step.title));
   if (step.text) body.push(import_react4.default.createElement("div", { key: "sx", style: S.text }, renderLines(step.text)));
   widgets2.forEach(function(w, i) {
-    body.push(renderWidget(w, "w" + i, view2, setValue, reset));
+    body.push(renderWidget(w, fieldKey(w, i, idx), view2, setValue, reset, bindings));
   });
   var foot = [];
   if (idx > 0) foot.push(import_react4.default.createElement("button", { key: "pv", type: "button", style: S.btn, onClick: function() {
@@ -1287,7 +1322,7 @@ function Chart(props) {
       series.forEach(function(s, si) {
         s.values.forEach(function(v, i) {
           var y = yOf(v);
-          var h7 = Math.abs(y - zero);
+          var h8 = Math.abs(y - zero);
           var x = padL + band * i + (band - groupW) / 2 + barW * si;
           var w = barW * 0.83;
           var text3 = tipText(labels[i] ?? String(i + 1), s.name, v);
@@ -1296,7 +1331,7 @@ function Chart(props) {
             x,
             y: Math.min(y, zero),
             width: w,
-            height: h7,
+            height: h8,
             rx: 2,
             fill: PALETTE[si % PALETTE.length],
             fillOpacity: hover ? isHot(si, i) ? 1 : 0.5 : 0.9
@@ -1647,66 +1682,49 @@ function MermaidDiagram(props) {
 // src/components/diagrams/tree.js
 var import_react9 = __toESM(require("react"), 1);
 function parseTreeRows(text3) {
-  var rows = [];
-  text3.split("\n").forEach(function(raw) {
-    if (!raw.replace(/\s/g, "")) return;
-    var m = raw.match(/^([ \t]*)(.*)$/);
-    var indent = m[1].replace(/\t/g, "  ").length;
-    rows.push({ depth: Math.floor((indent + 1) / 2), label: m[2].trim() });
-  });
+  const rows = [];
+  for (const source of text3.split("\n")) {
+    const raw = source.trimEnd();
+    if (!raw.trim()) continue;
+    const indent = raw.match(/^[ \t]*/)[0].replace(/\t/g, "  ").length;
+    rows.push({ depth: Math.min(24, Math.floor((indent + 1) / 2)), label: raw.trimStart() });
+    if (rows.length > LIMITS.treeRows) break;
+  }
   return rows;
 }
 function TreeView(props) {
-  var rows = parseTreeRows(props && typeof props.code === "string" ? props.code : "");
+  const [collapsed, setCollapsed] = import_react9.default.useState({});
+  const rows = parseTreeRows(props && typeof props.code === "string" ? props.code : "");
   if (!rows.length) return errBox("tree \u9700\u8981\u7F29\u8FDB\u6587\u672C", "\u6BCF\u7EA7 2 \u4E2A\u7A7A\u683C");
   if (rows.length > LIMITS.treeRows) return errBox("tree \u884C\u6570\u8D85\u9650", rows.length + " \u884C\uFF0C\u4E0A\u9650 " + LIMITS.treeRows);
-  var last = rows.map(function(r, i) {
-    for (var j = i + 1; j < rows.length; j++) {
-      if (rows[j].depth < r.depth) return true;
-      if (rows[j].depth === r.depth) return false;
-    }
-    return true;
-  });
-  var hasChild = rows.map(function(r, i) {
-    return i + 1 < rows.length && rows[i + 1].depth > r.depth;
-  });
-  var colPair = import_react9.default.useState({});
-  var collapsed = colPair[0];
-  var setCollapsed = colPair[1];
+  const last = [];
+  const next = [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    while (next.length && rows[next.at(-1)].depth > rows[i].depth) next.pop();
+    last[i] = !next.length || rows[next.at(-1)].depth < rows[i].depth;
+    next.push(i);
+  }
+  const ancestors = [];
   function toggle(i) {
     setCollapsed(function(prev) {
-      var next = Object.assign({}, prev);
-      if (next[i]) delete next[i];
-      else next[i] = true;
-      return next;
+      var next2 = Object.assign({}, prev);
+      if (next2[i]) delete next2[i];
+      else next2[i] = true;
+      return next2;
     });
   }
-  function hidden(i) {
-    var want = rows[i].depth - 1;
-    for (var j = i - 1; j >= 0 && want >= 0; j--) {
-      if (rows[j].depth === want) {
-        if (collapsed[j]) return true;
-        want--;
-      }
-    }
-    return false;
-  }
-  var out = [];
+  const out = [];
   rows.forEach(function(r, i) {
-    if (hidden(i)) return;
-    var marks = {};
-    var want = r.depth - 1;
-    for (var j = i - 1; j >= 0 && want >= 0; j--) {
-      if (rows[j].depth === want) {
-        marks[want] = last[j];
-        want--;
-      }
-    }
-    var prefix = "";
-    for (var d = 0; d < r.depth; d++) prefix += marks[d] ? "   " : "\u2502  ";
-    var bullet = r.depth === 0 ? "" : last[i] ? "\u2514\u2500 " : "\u251C\u2500 ";
-    var isDir = hasChild[i];
-    var open = !collapsed[i];
+    while (ancestors.length && rows[ancestors.at(-1)].depth >= r.depth) ancestors.pop();
+    const hidden = ancestors.some((index) => collapsed[index]);
+    const marks = new Set(ancestors.filter((index) => last[index]).map((index) => rows[index].depth));
+    ancestors.push(i);
+    if (hidden) return;
+    let prefix = "";
+    for (let d = 0; d < r.depth; d++) prefix += marks.has(d) ? "   " : "\u2502  ";
+    const bullet = r.depth === 0 ? "" : last[i] ? "\u2514\u2500 " : "\u251C\u2500 ";
+    const isDir = i + 1 < rows.length && rows[i + 1].depth > r.depth;
+    const open = !collapsed[i];
     out.push(import_react9.default.createElement("div", {
       key: "r" + i,
       style: S.treeRow,
@@ -1742,13 +1760,34 @@ function TreeView(props) {
 
 // src/components/display/table.js
 var import_react10 = __toESM(require("react"), 1);
+var h3 = import_react10.default.createElement;
+var cell = (value) => value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
 function DataTable(props) {
   var spec = expandAliases(parseJsonObject(props && typeof props.code === "string" ? props.code : ""));
-  if (!spec) return errBox("data \u9700\u8981 JSON", '{"columns":["\u540D\u79F0","\u503C"],"rows":[["a",1]],"align":["left","right"]}');
-  var columns = Array.isArray(spec.columns) ? spec.columns.map(String) : [];
+  if (!isRecord(spec)) return errBox("data \u9700\u8981 JSON", '{"columns":["\u540D\u79F0","\u503C"],"rows":[["a",1]],"align":["left","right"]}');
+  var columns = Array.isArray(spec.columns) ? spec.columns.map(cell) : [];
   var rows = Array.isArray(spec.rows) ? spec.rows : [];
   if (!columns.length || !rows.length) return errBox("data \u6570\u636E\u4E3A\u7A7A", "\u9700\u8981\u975E\u7A7A columns \u4E0E rows");
   if (rows.length > LIMITS.tableRows) return errBox("data \u884C\u6570\u8D85\u9650", rows.length + " \u884C\uFF0C\u4E0A\u9650 " + LIMITS.tableRows);
+  if (columns.length > 40 || rows.length * columns.length > LIMITS.tableCells) return errBox("data \u5355\u5143\u683C\u8D85\u9650", "\u6700\u591A 40 \u5217\u30018000 \u683C");
+  if (spec.filter === true) return h3(Filterable, { spec, columns, rows });
+  return table(spec, columns, rows);
+}
+function Filterable({ spec, columns, rows }) {
+  const [query, setQuery] = import_react10.default.useState("");
+  const needle = query.trim().toLowerCase();
+  const filtered = needle ? rows.filter((row) => columns.some((column, i) => cell(readCell(row, column, i)).toLowerCase().includes(needle))) : rows;
+  return h3(
+    "div",
+    null,
+    h3("input", { type: "search", maxLength: 80, "aria-label": "\u7B5B\u9009\u8868\u683C", value: query, onChange: (event) => setQuery(event.currentTarget.value) }),
+    filtered.length ? table(spec, columns, filtered) : h3("p", null, "\u6CA1\u6709\u5339\u914D\u884C")
+  );
+}
+function readCell(row, column, index) {
+  return Array.isArray(row) ? row[index] : isRecord(row) && Object.hasOwn(row, column) ? row[column] : void 0;
+}
+function table(spec, columns, rows) {
   var align = Array.isArray(spec.align) ? spec.align : [];
   var cellStyle = function(i, head2) {
     var a = align[i];
@@ -1761,12 +1800,12 @@ function DataTable(props) {
   ]);
   var body = import_react10.default.createElement("tbody", { key: "b" }, rows.map(function(r, ri) {
     return import_react10.default.createElement("tr", { key: "r" + ri }, columns.map(function(c, ci) {
-      var v = Array.isArray(r) ? r[ci] : r && r[c];
-      return import_react10.default.createElement("td", { key: "d" + ci, style: cellStyle(ci, false) }, v === void 0 || v === null ? "" : String(v));
+      var v = readCell(r, c, ci);
+      return import_react10.default.createElement("td", { key: "d" + ci, style: cellStyle(ci, false) }, cell(v));
     }));
   }));
   var head_ = [];
-  if (spec.title) head_.push(import_react10.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.72, marginBottom: "7px" } }, spec.title));
+  if (typeof spec.title === "string" && spec.title) head_.push(import_react10.default.createElement("div", { key: "t", style: { fontSize: "0.95em", opacity: 0.72, marginBottom: "7px" } }, spec.title));
   return import_react10.default.createElement("div", { style: S.svgWrap }, head_.concat([
     import_react10.default.createElement("table", { key: "tb", style: S.table }, [head, body])
   ]));
@@ -8030,7 +8069,7 @@ function parseDocument(source, options = {}) {
 }
 
 // src/components/developer/viewer.js
-var h3 = import_react11.default.createElement;
+var h4 = import_react11.default.createElement;
 var LOG_CAP = 500;
 var TREE_CAP = 700;
 var PREVIEW = 6e3;
@@ -8063,16 +8102,16 @@ function findTree(value, needle) {
     const children = object ? Object.entries(item).map(([name, child]) => match(name, child, depth + 1)).filter(Boolean) : [];
     if (needle && !hit && !children.length) return null;
     const display = key ? key + ": " : "";
-    if (!object) return h3("div", { key, style: { overflowWrap: "anywhere" } }, display + (scalar.length > 600 ? scalar.slice(0, 600) + "\u2026" : scalar));
-    return h3(
+    if (!object) return h4("div", { key, style: { overflowWrap: "anywhere" } }, display + (scalar.length > 600 ? scalar.slice(0, 600) + "\u2026" : scalar));
+    return h4(
       "details",
       { key, open: depth === 0 || Boolean(needle) },
-      h3("summary", null, display + (Array.isArray(item) ? "\u6570\u7EC4 \xB7 " : "\u5BF9\u8C61 \xB7 ") + Object.keys(item).length),
-      h3("div", { style: { paddingInlineStart: "1em" } }, children)
+      h4("summary", null, display + (Array.isArray(item) ? "\u6570\u7EC4 \xB7 " : "\u5BF9\u8C61 \xB7 ") + Object.keys(item).length),
+      h4("div", { style: { paddingInlineStart: "1em" } }, children)
     );
   }
   const tree = match("", value, 0);
-  return [tree ?? h3("p", { key: "empty" }, "\u6CA1\u6709\u5339\u914D\u9879"), budget < 0 ? h3("p", { key: "limit" }, "\u6811\u89C6\u56FE\u6700\u591A\u68C0\u67E5 700 \u4E2A\u8282\u70B9\uFF0C\u53EF\u5207\u6362\u5230\u683C\u5F0F\u5316\u6587\u672C") : null];
+  return [tree ?? h4("p", { key: "empty" }, "\u6CA1\u6709\u5339\u914D\u9879"), budget < 0 ? h4("p", { key: "limit" }, "\u6811\u89C6\u56FE\u6700\u591A\u68C0\u67E5 700 \u4E2A\u8282\u70B9\uFF0C\u53EF\u5207\u6362\u5230\u683C\u5F0F\u5316\u6587\u672C") : null];
 }
 function logRecords(raw) {
   if (raw.trimStart().startsWith("[")) {
@@ -8130,35 +8169,35 @@ function DeveloperViewer({ code, lang }) {
   const structured = lang === "json" || lang === "json-viewer" || lang === "yaml" || lang === "yaml-viewer";
   const prepared = import_react11.default.useMemo(() => prepare(code, lang, structured), [code, lang, structured]);
   if (prepared.error) return errBox(lang + " \u8F93\u5165\u65E0\u6548", prepared.error);
-  const search = (value) => h3("input", { type: "search", "aria-label": "\u641C\u7D22\u5185\u5BB9", placeholder: "\u641C\u7D22", maxLength: 100, value, onChange: (event) => setQuery(event.currentTarget.value) });
+  const search = (value) => h4("input", { type: "search", "aria-label": "\u641C\u7D22\u5185\u5BB9", placeholder: "\u641C\u7D22", maxLength: 100, value, onChange: (event) => setQuery(event.currentTarget.value) });
   if (structured) {
     const { data, formatted } = prepared;
     const yaml = lang.startsWith("yaml");
     source = yaml && rawView ? code : formatted;
-    viewer = rawView ? h3("pre", { style: mono }, source.slice(0, expanded ? 65536 : PREVIEW)) : h3("div", { style: { maxHeight: "22em", overflow: "auto" } }, findTree(data, needle));
+    viewer = rawView ? h4("pre", { style: mono }, source.slice(0, expanded ? 65536 : PREVIEW)) : h4("div", { style: { maxHeight: "22em", overflow: "auto" } }, findTree(data, needle));
   } else if (lang === "log" || lang === "hex") {
     const lines = lang === "log" ? prepared.records.filter((item) => !level || item.level === level).map((item) => item.line) : prepared.rows;
     const matches = lines.filter((line2) => line2.toLowerCase().includes(needle));
     if (lang === "hex") source = matches.join("\n");
-    viewer = h3("pre", { style: mono }, matches.length ? matches.join("\n").slice(0, expanded ? 65536 : PREVIEW) : "\u6CA1\u6709\u5339\u914D\u9879");
+    viewer = h4("pre", { style: mono }, matches.length ? matches.join("\n").slice(0, expanded ? 65536 : PREVIEW) : "\u6CA1\u6709\u5339\u914D\u9879");
   } else {
     const matches = needle ? code.split("\n").filter((item) => item.toLowerCase().includes(needle)).join("\n") : code;
-    viewer = h3("pre", { style: mono }, h3("code", null, matches.slice(0, expanded ? 65536 : PREVIEW)));
+    viewer = h4("pre", { style: mono }, h4("code", null, matches.slice(0, expanded ? 65536 : PREVIEW)));
   }
-  return h3(
+  return h4(
     "div",
     { style: S.svgWrap },
-    h3(
+    h4(
       "div",
       { style: { display: "flex", gap: "0.5em", flexWrap: "wrap", alignItems: "center" } },
-      h3("strong", null, lang === "terminal" ? "\u7EC8\u7AEF\u8BB0\u5F55" : lang),
+      h4("strong", null, lang === "terminal" ? "\u7EC8\u7AEF\u8BB0\u5F55" : lang),
       structured && rawView ? null : search(query),
-      lang === "log" ? h3("select", { "aria-label": "\u65E5\u5FD7\u7EA7\u522B", value: level, onChange: (event) => setLevel(event.currentTarget.value) }, [
-        h3("option", { key: "all", value: "" }, "\u5168\u90E8\u7EA7\u522B"),
-        ...logLevels.map((item) => h3("option", { key: item, value: item }, item))
+      lang === "log" ? h4("select", { "aria-label": "\u65E5\u5FD7\u7EA7\u522B", value: level, onChange: (event) => setLevel(event.currentTarget.value) }, [
+        h4("option", { key: "all", value: "" }, "\u5168\u90E8\u7EA7\u522B"),
+        ...logLevels.map((item) => h4("option", { key: item, value: item }, item))
       ]) : null,
-      structured ? h3("button", { type: "button", onClick: () => setRawView(!rawView) }, rawView ? "\u6811\u89C6\u56FE" : lang.startsWith("yaml") ? "\u539F\u59CB YAML" : "\u683C\u5F0F\u5316 JSON") : null,
-      h3("button", { type: "button", onClick: async () => {
+      structured ? h4("button", { type: "button", onClick: () => setRawView(!rawView) }, rawView ? "\u6811\u89C6\u56FE" : lang.startsWith("yaml") ? "\u539F\u59CB YAML" : "\u683C\u5F0F\u5316 JSON") : null,
+      h4("button", { type: "button", onClick: async () => {
         try {
           await navigator.clipboard.writeText(source);
           setNotice("\u5DF2\u590D\u5236");
@@ -8166,8 +8205,8 @@ function DeveloperViewer({ code, lang }) {
           setNotice("\u65E0\u6CD5\u5199\u5165\u526A\u8D34\u677F\uFF0C\u53EF\u624B\u52A8\u590D\u5236");
         }
       } }, "\u590D\u5236"),
-      (code.length > PREVIEW || source.length > PREVIEW) && (!structured || rawView) ? h3("button", { type: "button", onClick: () => setExpanded(!expanded) }, expanded ? "\u6298\u53E0" : "\u5C55\u5F00\u6587\u672C") : null,
-      h3("span", { role: "status" }, notice)
+      (code.length > PREVIEW || source.length > PREVIEW) && (!structured || rawView) ? h4("button", { type: "button", onClick: () => setExpanded(!expanded) }, expanded ? "\u6298\u53E0" : "\u5C55\u5F00\u6587\u672C") : null,
+      h4("span", { role: "status" }, notice)
     ),
     viewer
   );
@@ -8175,7 +8214,7 @@ function DeveloperViewer({ code, lang }) {
 
 // src/components/diagrams/engineering.js
 var import_react12 = __toESM(require("react"), 1);
-var h4 = import_react12.default.createElement;
+var h5 = import_react12.default.createElement;
 var ink = "currentColor";
 var edgeColor = "#758399";
 var nodeW = 126;
@@ -8184,23 +8223,23 @@ var W2 = 720;
 var graphNames = { network: "\u7F51\u7EDC\u62D3\u6251", architecture: "\u7CFB\u7EDF\u67B6\u6784", dependency: "\u4F9D\u8D56\u5173\u7CFB", sequence: "\u65F6\u5E8F\u56FE" };
 var engineeringNames = Object.keys(graphNames);
 function svgText(key, x, y, value, extra = {}) {
-  return h4("text", { key, x, y, fill: ink, fontSize: 12, textAnchor: "middle", ...extra }, value);
+  return h5("text", { key, x, y, fill: ink, fontSize: 12, textAnchor: "middle", ...extra }, value);
 }
 function rectNode(node, x, y) {
   const color = node.type === "storage" ? "#43879a" : node.type === "client" ? "#6784c4" : "#7f729d";
-  return h4("g", { key: node.id }, [
-    h4("title", { key: "title" }, [node.label, node.type].filter(Boolean).join(" \xB7 ")),
-    h4("rect", { key: "box", x, y, width: nodeW, height: nodeH, rx: 8, fill: color, fillOpacity: 0.19, stroke: color }),
+  return h5("g", { key: node.id }, [
+    h5("title", { key: "title" }, [node.label, node.type].filter(Boolean).join(" \xB7 ")),
+    h5("rect", { key: "box", x, y, width: nodeW, height: nodeH, rx: 8, fill: color, fillOpacity: 0.19, stroke: color }),
     svgText("label", x + nodeW / 2, y + (node.type ? 16 : 24), node.label.slice(0, 16), { fontWeight: 600 }),
     node.type ? svgText("type", x + nodeW / 2, y + 32, node.type.slice(0, 15), { fontSize: 10, opacity: 0.72 }) : null
   ]);
 }
 function connection(edge, a, b, i, dashed = false) {
   const label3 = edge.label.slice(0, 26);
-  return h4("g", { key: "edge" + i }, [
-    edge.label ? h4("title", { key: "tip" }, edge.label) : null,
-    h4("line", { key: "line", x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: edgeColor, strokeDasharray: dashed ? "4 3" : void 0 }),
-    h4("g", { key: "arrow" }, arrowHead(...a, ...b, edgeColor)),
+  return h5("g", { key: "edge" + i }, [
+    edge.label ? h5("title", { key: "tip" }, edge.label) : null,
+    h5("line", { key: "line", x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: edgeColor, strokeDasharray: dashed ? "4 3" : void 0 }),
+    h5("g", { key: "arrow" }, arrowHead(...a, ...b, edgeColor)),
     label3 ? svgText("label", (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 6, label3, { paintOrder: "stroke", stroke: "var(--dshic-bg, Canvas)", strokeWidth: 3 }) : null
   ]);
 }
@@ -8213,13 +8252,13 @@ function sequence(model) {
   model.nodes.forEach((node, i) => {
     const x = step * (i + 0.5);
     actors.set(node.id, x);
-    parts.push(h4("line", { key: "lifeline" + i, x1: x, x2: x, y1: 54, y2: height - 18, stroke: edgeColor, strokeDasharray: "4 4" }));
+    parts.push(h5("line", { key: "lifeline" + i, x1: x, x2: x, y1: 54, y2: height - 18, stroke: edgeColor, strokeDasharray: "4 4" }));
     parts.push(rectNode(node, x - nodeW / 2, 12));
   });
   model.edges.forEach((edge, i) => {
     const a = actors.get(edge.from), b = actors.get(edge.to), y = 76 + i * 42;
     if (a === b) {
-      parts.push(h4("path", { key: "loop" + i, d: "M " + a + " " + (y - 14) + " h 24 v 14 h -24", fill: "none", stroke: edgeColor }));
+      parts.push(h5("path", { key: "loop" + i, d: "M " + a + " " + (y - 14) + " h 24 v 14 h -24", fill: "none", stroke: edgeColor }));
       parts.push(connection(edge, [a + 24, y], [a, y], i));
     } else parts.push(connection(edge, [a, y], [b, y], i));
   });
@@ -8237,7 +8276,7 @@ function graph(model, network) {
   for (const [label3, nodes] of groups) {
     if (label3) {
       const height = Math.ceil(nodes.length / 4) * 92 + 37;
-      backgrounds.push(h4("rect", { key: "group-" + label3, x: 18, y, width: W2 - 36, height, rx: 9, stroke: edgeColor, strokeOpacity: 0.4, fill: "none" }));
+      backgrounds.push(h5("rect", { key: "group-" + label3, x: 18, y, width: W2 - 36, height, rx: 9, stroke: edgeColor, strokeOpacity: 0.4, fill: "none" }));
       backgrounds.push(svgText("name-" + label3, 36, y + 19, label3.slice(0, 45), { textAnchor: "start" }));
       y += 32;
     }
@@ -8261,7 +8300,7 @@ function graph(model, network) {
     if (edge.from === edge.to) {
       const [x, y2] = a;
       return [
-        h4("path", { key: "loop" + i, d: "M " + (x + nodeW) + " " + (y2 + 10) + " h 18 v 20 h -18", fill: "none", stroke: edgeColor }),
+        h5("path", { key: "loop" + i, d: "M " + (x + nodeW) + " " + (y2 + 10) + " h 18 v 20 h -18", fill: "none", stroke: edgeColor }),
         connection(edge, [x + nodeW + 18, y2 + 30], [x + nodeW, y2 + 30], i)
       ];
     }
@@ -8298,28 +8337,28 @@ function EngineeringDiagram({ code, lang }) {
     onPointerCancel: () => setGrab(null),
     onLostPointerCapture: () => setGrab(null)
   } : {};
-  return h4(
+  return h5(
     "div",
     { style: S.svgWrap },
-    h4("strong", null, title),
-    h4(
+    h5("strong", null, title),
+    h5(
       "div",
       { style: { margin: "0.25em 0", display: "flex", gap: "0.25em" } },
-      h4("button", { type: "button", onClick: () => zoom(-0.25), disabled: view2.zoom <= 1, "aria-label": "\u7F29\u5C0F" }, "\u2212"),
-      h4("button", { type: "button", onClick: () => zoom(0.25), disabled: view2.zoom >= 4, "aria-label": "\u653E\u5927" }, "+"),
-      h4("button", { type: "button", onClick: () => setView({ zoom: 1, x: 0, y: 0 }) }, "\u590D\u4F4D")
+      h5("button", { type: "button", onClick: () => zoom(-0.25), disabled: view2.zoom <= 1, "aria-label": "\u7F29\u5C0F" }, "\u2212"),
+      h5("button", { type: "button", onClick: () => zoom(0.25), disabled: view2.zoom >= 4, "aria-label": "\u653E\u5927" }, "+"),
+      h5("button", { type: "button", onClick: () => setView({ zoom: 1, x: 0, y: 0 }) }, "\u590D\u4F4D")
     ),
-    h4(
+    h5(
       "svg",
       { viewBox: "0 0 " + width + " " + height, width: "100%", style: { maxHeight: "65vh", display: "block", touchAction: interactive ? "none" : void 0 }, role: "img", "aria-label": title, ...handlers },
-      h4("g", { transform: "scale(" + view2.zoom + ") translate(" + view2.x + " " + view2.y + ")" }, parts)
+      h5("g", { transform: "scale(" + view2.zoom + ") translate(" + view2.x + " " + view2.y + ")" }, parts)
     )
   );
 }
 
 // src/components/layout/index.js
 var import_react13 = __toESM(require("react"), 1);
-var h5 = import_react13.default.createElement;
+var h6 = import_react13.default.createElement;
 var types = /* @__PURE__ */ new Set(["grid", "row", "column", "accordion", "carousel", "card-group", "divider", "spacer", "text"]);
 var label2 = (value, fallback = "") => typeof value === "string" ? value.slice(0, 4096) : fallback;
 var container = { padding: "var(--ic-gap)", borderRadius: "var(--ic-radius)", minWidth: 0, overflowWrap: "anywhere", font: "var(--ic-font)" };
@@ -8347,38 +8386,38 @@ function validateLayout(spec, kind) {
 }
 function Carousel({ children }) {
   const [index, setIndex] = import_react13.default.useState(0);
-  if (!children.length) return h5("p", null, "\u6682\u65E0\u5185\u5BB9");
-  return h5("section", { "aria-label": "\u8F6E\u64AD\u5185\u5BB9" }, children[index], h5(
+  if (!children.length) return h6("p", null, "\u6682\u65E0\u5185\u5BB9");
+  return h6("section", { "aria-label": "\u8F6E\u64AD\u5185\u5BB9" }, children[index], h6(
     "div",
     { style: { display: "flex", gap, alignItems: "center" } },
-    h5("button", { type: "button", disabled: index === 0, onClick: () => setIndex(index - 1) }, "\u4E0A\u4E00\u9879"),
-    h5("span", { "aria-live": "polite" }, index + 1 + " / " + children.length),
-    h5("button", { type: "button", disabled: index === children.length - 1, onClick: () => setIndex(index + 1) }, "\u4E0B\u4E00\u9879")
+    h6("button", { type: "button", disabled: index === 0, onClick: () => setIndex(index - 1) }, "\u4E0A\u4E00\u9879"),
+    h6("span", { "aria-live": "polite" }, index + 1 + " / " + children.length),
+    h6("button", { type: "button", disabled: index === children.length - 1, onClick: () => setIndex(index + 1) }, "\u4E0B\u4E00\u9879")
   ));
 }
 function view(node, key) {
   const kids = node.children.map((child, index) => view(child, key + "." + index));
-  const title = node.title ? h5("strong", null, node.title) : null;
+  const title = node.title ? h6("strong", null, node.title) : null;
   switch (node.type) {
     case "divider":
-      return h5("hr", { key, style: { border: 0, borderTop: "1px solid var(--ic-border)" } });
+      return h6("hr", { key, style: { border: 0, borderTop: "1px solid var(--ic-border)" } });
     case "spacer":
-      return h5("div", { key, "aria-hidden": true, style: { height: node.size } });
+      return h6("div", { key, "aria-hidden": true, style: { height: node.size } });
     case "text":
-      return h5("div", { key, style: { whiteSpace: "pre-wrap" } }, title, node.text, kids);
+      return h6("div", { key, style: { whiteSpace: "pre-wrap" } }, title, node.text, kids);
     case "accordion":
-      return h5("div", { key }, title, node.text, kids.map((child, i) => h5(
+      return h6("div", { key }, title, node.text, kids.map((child, i) => h6(
         "details",
         { key: i },
-        h5("summary", null, node.children[i].title || "\u7B2C " + (i + 1) + " \u9879"),
+        h6("summary", null, node.children[i].title || "\u7B2C " + (i + 1) + " \u9879"),
         child
       )));
     case "carousel":
-      return h5(Carousel, { key }, kids);
+      return h6(Carousel, { key }, kids);
     default: {
       const grid2 = node.type === "grid" || node.type === "card-group";
       const layout = grid2 ? { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,max(10rem,calc((100% - 60px) / " + node.columns + "))),1fr))" } : { display: "flex", flexDirection: node.type === "row" ? "row" : "column", flexWrap: "wrap" };
-      return h5("section", { key }, title, node.text, h5("div", { style: { ...layout, gap } }, kids.map((child, i) => h5("div", {
+      return h6("section", { key }, title, node.text, h6("div", { style: { ...layout, gap } }, kids.map((child, i) => h6("div", {
         key: i,
         style: node.type === "card-group" ? { ...container, border: "1px solid var(--ic-border)" } : { minWidth: 0, maxWidth: "100%" }
       }, child))));
@@ -8388,7 +8427,7 @@ function view(node, key) {
 function Layout({ code, lang }) {
   try {
     const spec = validateLayout(parseJsonObject(code), lang);
-    return h5("div", { style: { ...container, ...themeStyle(spec.theme) } }, view(spec, "root"));
+    return h6("div", { style: { ...container, ...themeStyle(spec.theme) } }, view(spec, "root"));
   } catch (error) {
     return errBox("\u5E03\u5C40\u8F93\u5165\u65E0\u6548", error.message);
   }
@@ -8397,7 +8436,7 @@ var layoutNames = [...types].filter((type) => type !== "text");
 
 // src/components/display/structured.js
 var import_react14 = __toESM(require("react"), 1);
-var h6 = import_react14.default.createElement;
+var h7 = import_react14.default.createElement;
 var statuses = { ok: "success", success: "success", warn: "warning", warning: "warning", error: "error", err: "error" };
 var content = (value) => typeof value === "string" ? value : value == null ? "" : JSON.stringify(value);
 var shell = { padding: 12, border: "1px solid var(--ic-border)", borderRadius: "var(--ic-radius)", overflowWrap: "anywhere", minWidth: 0 };
@@ -8406,26 +8445,26 @@ function Structured({ code, lang }) {
   if (!isRecord(spec)) return errBox("\u5C55\u793A\u7EC4\u4EF6\u9700\u8981 JSON \u5BF9\u8C61", "");
   const items = Array.isArray(spec.items) ? spec.items : lang === "key-value" && isRecord(spec.values) ? Object.entries(spec.values).map(([label3, value]) => ({ label: label3, value })) : [spec];
   if (items.length > 100 || items.some((item) => !isRecord(item))) return errBox("\u5C55\u793A\u6570\u636E\u683C\u5F0F\u6216\u6570\u91CF\u65E0\u6548", "");
-  return h6(
+  return h7(
     "section",
     { style: { ...shell, ...themeStyle(spec.theme) } },
-    typeof spec.title === "string" && h6("h4", null, spec.title),
-    h6(
+    typeof spec.title === "string" && h7("h4", null, spec.title),
+    h7(
       "dl",
       { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,12rem),1fr))", gap: "var(--ic-gap)", margin: 0 } },
       items.map((item, index) => {
         const status = Object.hasOwn(statuses, item.status) ? statuses[item.status] : null;
         const numeric = Number.isFinite(item.value);
         const max = Number.isFinite(item.max) && item.max > 0 ? item.max : 100;
-        if (lang === "progress" && !numeric) return h6("div", { key: index }, "\u8FDB\u5EA6\u9700\u8981\u6570\u503C");
-        return h6(
+        if (lang === "progress" && !numeric) return h7("div", { key: index }, "\u8FDB\u5EA6\u9700\u8981\u6570\u503C");
+        return h7(
           "div",
           { key: index },
-          h6("dt", null, content(item.label ?? item.name)),
-          h6(
+          h7("dt", null, content(item.label ?? item.name)),
+          h7(
             "dd",
             { style: { margin: "4px 0", fontSize: lang.startsWith("metric") ? "1.4em" : void 0, color: status ? "var(--ic-" + status + ")" : void 0 } },
-            lang === "progress" && h6("progress", { value: Math.min(max, Math.max(0, item.value)), max, "aria-label": content(item.label) || "\u8FDB\u5EA6", style: { width: "100%" } }),
+            lang === "progress" && h7("progress", { value: Math.min(max, Math.max(0, item.value)), max, "aria-label": content(item.label) || "\u8FDB\u5EA6", style: { width: "100%" } }),
             content(item.value ?? item.status),
             item.unit && " " + content(item.unit)
           )
@@ -8448,19 +8487,19 @@ function Media({ code, lang }) {
   }
   const alt = typeof spec.alt === "string" ? spec.alt : "\u56DE\u590D\u4E2D\u7684\u5A92\u4F53";
   const element = tag === "image" ? "img" : tag;
-  return h6(
+  return h7(
     "figure",
     { style: { ...shell, ...themeStyle(spec.theme), margin: 0 } },
-    typeof spec.title === "string" && h6("figcaption", null, spec.title),
-    opened ? h6(element, {
+    typeof spec.title === "string" && h7("figcaption", null, spec.title),
+    opened ? h7(element, {
       src,
       alt,
       controls: tag !== "image",
       preload: tag === "image" ? void 0 : "none",
       referrerPolicy: "no-referrer",
       style: { maxWidth: "100%", height: "auto" }
-    }) : h6("button", { type: "button", onClick: () => setOpened(true) }, "\u52A0\u8F7D\u5A92\u4F53 \xB7 " + new URL(src).hostname),
-    opened && h6("button", { type: "button", onClick: () => setOpened(false) }, "\u5173\u95ED\u5A92\u4F53")
+    }) : h7("button", { type: "button", onClick: () => setOpened(true) }, "\u52A0\u8F7D\u5A92\u4F53 \xB7 " + new URL(src).hostname),
+    opened && h7("button", { type: "button", onClick: () => setOpened(false) }, "\u5173\u95ED\u5A92\u4F53")
   );
 }
 
@@ -8469,9 +8508,19 @@ var ComponentRegistry = class {
   #components = /* @__PURE__ */ new Map();
   register(definition) {
     const { name, version, schema: schema4, render } = definition;
-    if (!/^[a-z][a-z0-9-]{0,31}$/.test(name) || this.#components.has(name)) throw Error("\u91CD\u590D\u6216\u65E0\u6548\u7684\u7EC4\u4EF6\u540D: " + name);
-    if (!Number.isInteger(version) || typeof schema4?.validate !== "function" || typeof render !== "function") throw Error("\u7EC4\u4EF6\u5951\u7EA6\u65E0\u6548");
-    const entry = Object.freeze({ defaults: Object.freeze({}), ...definition });
+    if (typeof name !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(name) || this.#components.has(name)) throw Error("\u91CD\u590D\u6216\u65E0\u6548\u7684\u7EC4\u4EF6\u540D: " + name);
+    if (!Number.isSafeInteger(version) || version < 1 || typeof schema4?.validate !== "function" || typeof render !== "function") throw Error("\u7EC4\u4EF6\u5951\u7EA6\u65E0\u6548");
+    const limits = Object.freeze({ ...LIMITS, ...definition.limits });
+    if (!Number.isSafeInteger(limits.blockBytes) || limits.blockBytes <= 0) throw Error("\u65E0\u6548\u7EC4\u4EF6\u5927\u5C0F\u9650\u5236");
+    const entry = Object.freeze({
+      name,
+      version,
+      render,
+      schema: Object.freeze({ ...schema4 }),
+      limits,
+      defaults: Object.freeze({ ...definition.defaults }),
+      error: typeof definition.error === "string" ? definition.error : "\u7EC4\u4EF6\u8F93\u5165\u65E0\u6548"
+    });
     this.#components.set(name, entry);
     return () => {
       if (this.#components.get(name) === entry) this.#components.delete(name);
@@ -8485,6 +8534,7 @@ var ComponentRegistry = class {
   }
 };
 var registry = new ComponentRegistry();
+var registerComponent = (definition) => registry.register(definition);
 function registerFence(name, render, schema4 = { kind: "text", validate: () => true }, error = "\u7EC4\u4EF6\u8F93\u5165\u65E0\u6548") {
   return registry.register({ name, version: 1, schema: schema4, render, limits: LIMITS, error });
 }
@@ -8517,15 +8567,20 @@ function FenceLayer(props) {
   var code = typeof fence.code === "string" ? fence.code : "";
   var entry = registry.get(lang);
   if (!entry || fence.streaming === true) return props && props.children !== void 0 ? props.children : null;
-  var size = byteLen(code);
-  if (size > LIMITS.blockBytes) {
-    return errBox("\u56F4\u680F\u5185\u5BB9\u8D85\u9650", lang + " \u5757 " + size + " \u5B57\u8282\uFF0C\u4E0A\u9650 " + LIMITS.blockBytes + " \u5B57\u8282");
+  const limit = Math.min(entry.limits?.blockBytes ?? LIMITS.blockBytes, LIMITS.blockBytes);
+  const size = code.length > limit ? code.length : byteLen(code);
+  if (size > limit) {
+    return errBox("\u56F4\u680F\u5185\u5BB9\u8D85\u9650", lang + " \u5757\u4E0A\u9650 " + limit + " UTF-8 \u5B57\u8282");
   }
-  if (!entry.schema.validate(code)) return errBox(entry.error, "");
+  try {
+    if (!entry.schema.validate(code)) return errBox(entry.error, "");
+  } catch {
+    return errBox(entry.error, "");
+  }
   return import_react15.default.createElement(
     FenceBoundary,
     { key: lang + ":" + code, code, lang },
-    import_react15.default.createElement(entry.render, { code, lang })
+    import_react15.default.createElement(entry.render, { code, lang, defaults: entry.defaults })
   );
 }
 

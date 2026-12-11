@@ -1,15 +1,16 @@
 import React from 'react';
+import { isDate } from '../../core/security.js';
 import { S } from '../../themes/tokens.js';
 
 const h = React.createElement;
-const missing = value => value === undefined || value === null || value === '' || value === false || Array.isArray(value) && value.length === 0;
+const missing = value => value === undefined || value === null || value === '' || Array.isArray(value) && value.length === 0;
 export function fieldError(widget, value) {
-  if (missing(value)) return widget.required ? '请填写 ' + (widget.label ?? widget.id ?? '必填项') : '';
+  if (missing(value) || value === false && (widget.type === 'checkbox' || widget.type === 'switch')) return widget.required ? '请填写 ' + (widget.label ?? widget.id ?? '必填项') : '';
   if (widget.type === 'number' || widget.type === 'slider') {
     if (!Number.isFinite(value)) return '请输入有限数值';
     if (value < (widget.min ?? -Infinity) || value > (widget.max ?? Infinity)) return '数值超出范围';
   }
-  if (widget.type === 'date' && (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+  if (widget.type === 'date' && (!isDate(value) ||
       value < (widget.min ?? '') || value > (widget.max ?? '\uffff'))) return '日期无效或超出范围';
   return '';
 }

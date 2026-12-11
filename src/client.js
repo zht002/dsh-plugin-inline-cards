@@ -41,4 +41,4 @@ export function apply(ctx) {
 export { InlineCard, Chart, FlowDiagram, MermaidDiagram, TreeView, DataTable, TabsView, Timeline, Callout };
 export { FenceLayer, FenceBoundary };
 
-export { ComponentRegistry } from './core/registry.js';
+export { ComponentRegistry, registerComponent } from './core/registry.js';

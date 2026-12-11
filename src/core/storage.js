@@ -1,6 +1,7 @@
 import { filterState } from './state.js';
 
 const PREFIX = 'dsh-inline-cards:v2:';
+const STATE_VERSION = 3;
 const TTL = 30 * 86400000;
 const MAX_RECORD = 48 * 1024;
 const MAX_TOTAL = 512 * 1024;
@@ -15,6 +16,9 @@ export function storageKey(identity) {
 function storage() {
   try { return globalThis.localStorage; } catch { return null; }
 }
+const valid = (record, now) => record && (record.v === 2 || record.v === STATE_VERSION) &&
+  Number.isFinite(record.savedAt) && record.savedAt <= now + 60000 && record.savedAt + TTL >= now;
+
 function clean(store, now, nextKey, nextSize) {
   const keep = [];
   for (let i = store.length - 1; i >= 0; i--) {
@@ -23,7 +27,7 @@ function clean(store, now, nextKey, nextSize) {
     try {
       const raw = store.getItem(key);
       const record = raw.length <= MAX_RECORD ? JSON.parse(raw) : null;
-      if (!record || record.v !== 2 || !Number.isFinite(record.savedAt) || record.savedAt + TTL < now) store.removeItem(key);
+      if (!valid(record, now)) store.removeItem(key);
       else keep.push({ key, size: raw.length, savedAt: record.savedAt });
     } catch { store.removeItem(key); }
   }
@@ -48,13 +52,19 @@ export function loadCard(identity, code, fields) {
   if (!key) return null;
   try {
     const store = storage(), raw = store?.getItem(key);
-    if (!raw || raw.length > MAX_RECORD) return null;
+    if (!raw) return null;
+    if (raw.length > MAX_RECORD) { store.removeItem(key); return null; }
     const record = JSON.parse(raw);
-    if (record?.v !== 2 || !Number.isFinite(record.savedAt) || record.savedAt + TTL < Date.now() || record.signature !== signature(code)) {
+    if (!valid(record, Date.now()) || record.signature !== signature(code)) {
       store.removeItem(key);
       return null;
     }
-    return { values: filterState(record.values, fields), step: Number.isSafeInteger(record.step) ? record.step : 0, done: record.done === true };
+    const state = { values: filterState(record.values, fields), step: Number.isSafeInteger(record.step) ? record.step : 0, done: record.done === true };
+    if (record.v === 2) {
+      const migrated = JSON.stringify({ v: STATE_VERSION, savedAt:record.savedAt, signature:record.signature, ...state });
+      if (migrated.length <= MAX_RECORD) try { store.setItem(key,migrated); } catch { /* A read still succeeds under quota pressure. */ }
+    }
+    return state;
   } catch { return null; }
 }
 export function saveCard(identity, code, values, step, done, fields) {
@@ -62,7 +72,7 @@ export function saveCard(identity, code, values, step, done, fields) {
   if (!key || !store) return;
   try {
     const savedAt = Date.now();
-    const raw = JSON.stringify({ v: 2, savedAt, signature: signature(code), values: filterState(values, fields), step, done });
+    const raw = JSON.stringify({ v: STATE_VERSION, savedAt, signature: signature(code), values: filterState(values, fields), step, done });
     if (raw.length > MAX_RECORD) { store.removeItem(key); return; }
     clean(store, savedAt, key, raw.length);
     store.setItem(key, raw);

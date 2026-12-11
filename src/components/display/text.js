@@ -1,5 +1,6 @@
 import React from 'react';
 import { S } from '../../themes/tokens.js';
+import { LIMITS } from '../../core/security.js';
 import { errBox } from '../../core/error.js';
 function parseTabs(text) {
   var tabs = [];
@@ -13,14 +14,15 @@ function parseTabs(text) {
 }
 
 export function renderLines(text) {
-  var raw = String(text || '').split('\n');
+  var raw = String(text || '').split('\n',LIMITS.textRows + 1);
+  if (raw.length > LIMITS.textRows) return [errBox('文本行数超限','最多 600 行')];
   var out = [];
   raw.forEach(function (line, i) {
     var trimmed = line.replace(/\s+$/, '');
     if (!trimmed.trim()) { out.push(React.createElement('div', { key: 'sp' + i, style: { height: '0.45em' } })); return; }
     var m = trimmed.match(/^(\s*)[-*•·]\s+(.*)$/);
     if (m) {
-      var depth = Math.floor(m[1].replace(/\t/g, '  ').length / 2);
+      var depth = Math.min(12,Math.floor(m[1].replace(/\t/g, '  ').length / 2));
       out.push(React.createElement('div', { key: 'li' + i, style: { display: 'flex', gap: '0.55em', alignItems: 'baseline', paddingLeft: (depth * 1.1) + 'em' } }, [
         React.createElement('span', { key: 'd', style: { opacity: 0.5, flex: 'none' } }, '•'),
         React.createElement('span', { key: 't', style: { whiteSpace: 'pre-wrap', flex: '1' } }, m[2]),
@@ -33,9 +35,10 @@ export function renderLines(text) {
 }
 
 export function TabsView(props) {
+  const idxPair = React.useState(0);
   var tabs = parseTabs(props && typeof props.code === 'string' ? props.code : '');
   if (!tabs) return errBox('tabs 需要分段', '每段用 == 标题 开头');
-  var idxPair = React.useState(0);
+  if (tabs.length > 40) return errBox('标签数超限','最多 40 个标签');
   var idx = Math.min(idxPair[0], tabs.length - 1);
   var setIdx = idxPair[1];
 
@@ -85,11 +88,12 @@ function parseTimeline(text) {
 
 export function Timeline(props) {
   var items = parseTimeline(props && typeof props.code === 'string' ? props.code : '');
+  if (items.length > 300) return errBox('timeline 行数超限','最多 300 行');
   if (!items.length) return errBox('timeline 为空', '每行：时间 | 标题 | 状态');
   function dot(status) {
     var s = String(status || '').toLowerCase();
     if (s === 'ok' || s === 'done' || s === 'pass') return 'rgba(62,207,142,.95)';
-    if (s === 'warn' || s === 'wip') return 'rgba(201,134,26,.95)';
+    if (s === 'warn' || s === 'wip' || s === 'warning') return 'rgba(201,134,26,.95)';
     if (s === 'err' || s === 'fail' || s === 'error') return 'rgba(214,83,79,.95)';
     return 'rgba(76,141,255,.95)';
   }

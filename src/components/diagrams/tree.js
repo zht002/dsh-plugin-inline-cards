@@ -3,31 +3,30 @@ import { S } from '../../themes/tokens.js';
 import { errBox } from '../../core/error.js';
 import { LIMITS } from '../../core/security.js';
 function parseTreeRows(text) {
-  var rows = [];
-  text.split('\n').forEach(function (raw) {
-    if (!raw.replace(/\s/g, '')) return;
-    var m = raw.match(/^([ \t]*)(.*)$/);
-    var indent = m[1].replace(/\t/g, '  ').length;
-    rows.push({ depth: Math.floor((indent + 1) / 2), label: m[2].trim() });
-  });
+  const rows = [];
+  for (const source of text.split('\n')) {
+    const raw = source.trimEnd();
+    if (!raw.trim()) continue;
+    const indent = raw.match(/^[ \t]*/)[0].replace(/\t/g,'  ').length;
+    rows.push({depth:Math.min(24,Math.floor((indent+1)/2)),label:raw.trimStart()});
+    if (rows.length > LIMITS.treeRows) break;
+  }
   return rows;
 }
 
 export function TreeView(props) {
-  var rows = parseTreeRows(props && typeof props.code === 'string' ? props.code : '');
+  const [collapsed,setCollapsed] = React.useState({});
+  const rows = parseTreeRows(props && typeof props.code === 'string' ? props.code : '');
   if (!rows.length) return errBox('tree 需要缩进文本', '每级 2 个空格');
   if (rows.length > LIMITS.treeRows) return errBox('tree 行数超限', rows.length + ' 行，上限 ' + LIMITS.treeRows);
-  var last = rows.map(function (r, i) {
-    for (var j = i + 1; j < rows.length; j++) {
-      if (rows[j].depth < r.depth) return true;
-      if (rows[j].depth === r.depth) return false;
-    }
-    return true;
-  });
-  var hasChild = rows.map(function (r, i) { return i + 1 < rows.length && rows[i + 1].depth > r.depth; });
-  var colPair = React.useState({});
-  var collapsed = colPair[0];
-  var setCollapsed = colPair[1];
+  const last = [];
+  const next = [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    while (next.length && rows[next.at(-1)].depth > rows[i].depth) next.pop();
+    last[i] = !next.length || rows[next.at(-1)].depth < rows[i].depth;
+    next.push(i);
+  }
+  const ancestors = [];
 
   function toggle(i) {
     setCollapsed(function (prev) {
@@ -37,30 +36,18 @@ export function TreeView(props) {
     });
   }
 
-  function hidden(i) {
-    var want = rows[i].depth - 1;
-    for (var j = i - 1; j >= 0 && want >= 0; j--) {
-      if (rows[j].depth === want) {
-        if (collapsed[j]) return true;
-        want--;
-      }
-    }
-    return false;
-  }
-
-  var out = [];
+  const out = [];
   rows.forEach(function (r, i) {
-    if (hidden(i)) return;
-    var marks = {};
-    var want = r.depth - 1;
-    for (var j = i - 1; j >= 0 && want >= 0; j--) {
-      if (rows[j].depth === want) { marks[want] = last[j]; want--; }
-    }
-    var prefix = '';
-    for (var d = 0; d < r.depth; d++) prefix += marks[d] ? '   ' : '│  ';
-    var bullet = r.depth === 0 ? '' : (last[i] ? '└─ ' : '├─ ');
-    var isDir = hasChild[i];
-    var open = !collapsed[i];
+    while (ancestors.length && rows[ancestors.at(-1)].depth >= r.depth) ancestors.pop();
+    const hidden = ancestors.some(index=>collapsed[index]);
+    const marks = new Set(ancestors.filter(index=>last[index]).map(index=>rows[index].depth));
+    ancestors.push(i);
+    if (hidden) return;
+    let prefix = '';
+    for (let d = 0; d < r.depth; d++) prefix += marks.has(d) ? '   ' : '│  ';
+    const bullet = r.depth === 0 ? '' : (last[i] ? '└─ ' : '├─ ');
+    const isDir = i + 1 < rows.length && rows[i + 1].depth > r.depth;
+    const open = !collapsed[i];
     out.push(React.createElement('div', {
       key: 'r' + i,
       style: S.treeRow,

@@ -33,7 +33,11 @@ var ALIAS = { t: 'type', l: 'label', i: 'id', o: 'options', u: 'unit', d: 'digit
 export function expandAliases(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
   var out = Object.create(null);
-  Object.keys(obj).forEach(function (k) { out[Object.hasOwn(ALIAS, k) ? ALIAS[k] : k] = obj[k]; });
+  Object.assign(out,obj);
+  for (const [short,long] of Object.entries(ALIAS)) {
+    if (Object.hasOwn(obj,short) && !Object.hasOwn(obj,long)) out[long]=obj[short];
+    delete out[short];
+  }
   return out;
 }
 

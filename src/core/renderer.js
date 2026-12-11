@@ -9,11 +9,13 @@ export function FenceLayer(props) {
   var code = typeof fence.code === 'string' ? fence.code : '';
   var entry = registry.get(lang);
   if (!entry || fence.streaming === true) return props && props.children !== undefined ? props.children : null;
-  var size = byteLen(code);
-  if (size > LIMITS.blockBytes) {
-    return errBox('围栏内容超限', lang + ' 块 ' + size + ' 字节，上限 ' + LIMITS.blockBytes + ' 字节');
+  const limit = Math.min(entry.limits?.blockBytes ?? LIMITS.blockBytes,LIMITS.blockBytes);
+  const size = code.length > limit ? code.length : byteLen(code);
+  if (size > limit) {
+    return errBox('围栏内容超限', lang + ' 块上限 ' + limit + ' UTF-8 字节');
   }
-  if (!entry.schema.validate(code)) return errBox(entry.error, '');
+  try { if (!entry.schema.validate(code)) return errBox(entry.error, ''); }
+  catch { return errBox(entry.error, ''); }
   return React.createElement(FenceBoundary, { key: lang + ':' + code, code: code, lang: lang },
-    React.createElement(entry.render, { code: code, lang: lang }));
+    React.createElement(entry.render, { code, lang, defaults: entry.defaults }));
 }

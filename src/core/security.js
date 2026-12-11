@@ -1,4 +1,4 @@
-export var LIMITS = { blockBytes: 65536, treeRows: 2000, chartPoints: 2000, tableRows: 500, flowNodes: 200, cardSteps: 20, cardWidgets: 30 };
+export const LIMITS = Object.freeze({ blockBytes: 65536, treeRows: 2000, chartPoints: 2000, tableRows: 500, tableCells: 8000, flowNodes: 200, cardSteps: 20, cardWidgets: 30, textRows: 600 });
 
 export function byteLen(str) {
   try { return new TextEncoder().encode(str).length; } catch (e) { return str.length; }
@@ -30,4 +30,10 @@ export function safeUrl(input) {
   const url = new URL(input);
   if (url.protocol !== 'https:' || url.username || url.password) throw Error('仅支持无凭据 HTTPS 地址');
   return url.href;
+}
+
+export function isDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0,10) === value;
 }

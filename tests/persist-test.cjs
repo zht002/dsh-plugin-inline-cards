@@ -56,7 +56,7 @@ t = again(m.InlineCard, { code, identity });
 ok('点击后写入存储', mem.size === 1, String(mem.size));
 const saved = JSON.parse([...mem.values()][0]);
 ok('保存 values', saved.values.plan === '甲', JSON.stringify(saved.values));
-ok('保存结构 v/step/done', saved.v === 2 && saved.step === 0 && saved.done === false);
+ok('保存结构 v/step/done', saved.v === 3 && saved.step === 0 && saved.done === false);
 
 console.log('B 敏感字段');
 let ins = walk(t).filter((n) => n.type === 'input');

@@ -5,7 +5,7 @@ import { S } from '../../themes/tokens.js';
 import { errBox } from '../../core/error.js';
 import { LIMITS } from '../../core/security.js';
 import { validateCard, additionalFields } from '../../core/validator.js';
-import { filterState, stateFields } from '../../core/state.js';
+import { fieldKey, filterState, stateFields } from '../../core/state.js';
 import { parseCard } from '../../core/parser.js';
 import { numOf,fmtNum,evalExpr } from '../../utils/math.js';
 import { renderLines } from '../display/text.js';
@@ -26,7 +26,7 @@ function optionLabel(o) {
   if (o && o.label != null) return o.label;
   return String(o && o.value != null ? o.value : o);
 }
-function renderWidget(w, key, values, setValue, reset) {
+function renderWidget(w, key, values, setValue, reset, bindings) {
   var id = w.id || key;
   var value = values[id];
   var multi = w.type === 'multi';
@@ -71,13 +71,13 @@ function renderWidget(w, key, values, setValue, reset) {
       onChange: function (e) { setValue(id, e.target.value); },
     }));
   } else if (w.type === 'metric') {
-    var mv = evalExpr(w.value, values, 0);
+    var mv = evalExpr(w.value, bindings, 0);
     body.push(React.createElement('div', { key: 'mv', style: S.metricRow }, [
       React.createElement('span', { key: 'n', style: S.metricNum }, fmtNum(mv, w.digits)),
       w.unit ? React.createElement('span', { key: 'u', style: S.metricUnit }, w.unit) : null,
     ]));
   } else if (w.type === 'progress') {
-    var pv = numOf(evalExpr(w.value, values, 0));
+    var pv = numOf(evalExpr(w.value, bindings, 0));
     var pmax = typeof w.max === 'number' ? w.max : 100;
     var pct = pmax > 0 && Number.isFinite(pv) ? Math.max(0, Math.min(100, (pv / pmax) * 100)) : 0;
     body.push(React.createElement('div', { key: 'pb', style: S.progressTrack }, [
@@ -85,7 +85,7 @@ function renderWidget(w, key, values, setValue, reset) {
     ]));
     body.push(React.createElement('div', { key: 'pl', style: S.progressLabel }, fmtNum(pv, 0) + ' / ' + fmtNum(pmax, 0)));
   } else if (w.type === 'badge') {
-    var bv = w.text !== undefined ? evalExpr(w.text, values, 0) : evalExpr(w.value, values, 0);
+    var bv = w.text !== undefined ? evalExpr(w.text, bindings, 0) : evalExpr(w.value, bindings, 0);
     body.push(React.createElement('span', { key: 'bg', style: S.badgeChip }, String(bv === undefined || bv === null ? '' : bv)));
   } else {
     body.push(React.createElement('div', { key: 'u', style: S.hint }, '未知控件类型: ' + String(w.type)));
@@ -97,8 +97,8 @@ function renderWidget(w, key, values, setValue, reset) {
 }
 function summaryRows(data, values) {
   var labels = Object.create(null);
-  normalise(data).forEach(function (st) {
-    (st.widgets || []).forEach(function (w) { if (w && w.id) labels[w.id] = w.label || w.id; });
+  normalise(data).forEach(function (st, stepIndex) {
+    st.widgets.forEach(function (w, index) { const key=fieldKey(w,index,stepIndex); labels[key]=w.label || key; });
   });
   var rows = [];
   Object.keys(values).forEach(function (k) {
@@ -125,15 +125,17 @@ export function InlineCard(props) {
   var step = steps[idx] || {};
   var widgets = Array.isArray(step.widgets) ? step.widgets : [];
   var defaults = Object.create(null);
-  steps.forEach(function (st) {
-    (st.widgets || []).forEach(function (w) {
-      if (!w || !w.id || fields.sensitive.has(w.id)) return;
+  steps.forEach(function (st,stepIndex) {
+    st.widgets.forEach(function (w,index) {
+      const key=fieldKey(w,index,stepIndex);
+      if (fields.sensitive.has(key)) return;
       if (w.type === 'radio' || w.type === 'multi') return;
-      if (w.value !== undefined && typeof w.value !== 'object') defaults[w.id] = w.value;
-      else if (w.type === 'slider' && typeof w.min === 'number') defaults[w.id] = w.min;
+      if (w.value !== undefined && typeof w.value !== 'object') defaults[key] = w.value;
+      else if (w.type === 'slider') defaults[key] = w.min ?? 0;
     });
   });
-  var view = Object.assign({}, defaults, values);
+  var view = Object.assign(Object.create(null), defaults, values);
+  const bindings = Object.fromEntries(Object.entries(view).filter(([key])=>!fields.sensitive.has(key)));
 
   function persist(v, s, d) { saveCard(identity, code, v, s, d, fields); }
   function setValue(id, v) {
@@ -147,7 +149,7 @@ export function InlineCard(props) {
   function reset() { clearCard(identity); setValues({}); setStep(0); setDone(false); setValidation(''); }
   function proceed() {
     if (idx === steps.length - 1 && done) { setDone(false); persist(values,idx,false); return; }
-    const problem = widgets.map((widget,index)=>fieldError(widget,view[widget.id || 'w' + index])).find(Boolean);
+    const problem = widgets.map((widget,index)=>fieldError(widget,view[fieldKey(widget,index,idx)])).find(Boolean);
     if (problem) { setValidation(problem); return; }
     setValidation('');
     if (idx < steps.length - 1) { setStep(idx + 1); persist(values,idx + 1,done); }
@@ -162,7 +164,7 @@ export function InlineCard(props) {
   var body = [];
   if (step.title) body.push(React.createElement('div', { key: 'st', style: S.stepTitle }, step.title));
   if (step.text) body.push(React.createElement('div', { key: 'sx', style: S.text }, renderLines(step.text)));
-  widgets.forEach(function (w, i) { body.push(renderWidget(w, 'w' + i, view, setValue, reset)); });
+  widgets.forEach(function (w, i) { body.push(renderWidget(w, fieldKey(w,i,idx), view, setValue, reset, bindings)); });
 
   var foot = [];
   if (idx > 0) foot.push(React.createElement('button', { key: 'pv', type: 'button', style: S.btn, onClick: function () { setValidation(''); setStep(idx - 1); persist(values, idx - 1, done); } }, '上一步'));

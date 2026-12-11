@@ -1,12 +1,14 @@
 import { isSafeKey } from './security.js';
 
-export function fieldKey(widget, index) { return widget.id || 'w' + index; }
+export function fieldKey(widget, index, stepIndex = 0) {
+  return widget.id || (stepIndex ? 'step' + stepIndex + '-w' : 'w') + index;
+}
 export function stateFields(steps) {
   const allowed = new Set();
   const sensitive = new Set();
-  for (const step of steps) {
+  for (const [stepIndex,step] of steps.entries()) {
     step.widgets.forEach((widget, index) => {
-      const key = fieldKey(widget, index);
+      const key = fieldKey(widget, index, stepIndex);
       allowed.add(key);
       if (widget.sensitive || widget.inputType === 'password') sensitive.add(key);
     });

@@ -1,6 +1,7 @@
-export const additionalFields = ['checkbox','switch','select','dropdown','date','number','textarea','button'];
 import { expandAliases } from './parser.js';
-import { LIMITS, isRecord, isSafeKey } from './security.js';
+import { LIMITS, isDate, isRecord, isSafeKey } from './security.js';
+
+export const additionalFields = ['checkbox','switch','select','dropdown','date','number','textarea','button'];
 
 export const widgetTypes = new Set(['radio', 'multi', 'slider', 'text', 'metric', 'progress', 'badge', ...additionalFields]);
 const cardFields = ['title', 'subtitle', 'steps', 'widgets', 'theme'];
@@ -31,8 +32,15 @@ function widgets(value) {
     if (['number','slider'].includes(item.type)) for(const key of ['min','max','step','value']) {
       if (item[key] !== undefined && !Number.isFinite(item[key])) throw Error('数值控件参数必须是有限数值');
     }
-    if (item.type === 'number' && (item.min ?? -Infinity) > (item.max ?? Infinity)) throw Error('数值范围无效');
+    if (item.type === 'number' && ((item.step ?? 1) <= 0 || (item.min ?? -Infinity) > (item.max ?? Infinity))) throw Error('数值范围无效');
     if (item.type === 'slider' && ((item.step ?? 1) <= 0 || (item.min ?? 0) > (item.max ?? 100))) throw Error('滑块范围无效');
+    if (item.type === 'date') {
+      for (const key of ['min','max','value']) {
+        if (item[key] !== undefined && item[key] !== '' && !isDate(item[key])) throw Error('日期格式无效');
+      }
+      if (item.min && item.max && item.min > item.max) throw Error('日期范围无效');
+    }
+    if (item.required !== undefined && typeof item.required !== 'boolean') throw Error('required 必须是布尔值');
     return item;
   });
 }

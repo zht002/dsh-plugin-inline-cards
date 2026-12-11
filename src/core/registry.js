@@ -16,9 +16,14 @@ export class ComponentRegistry {
   #components = new Map();
   register(definition) {
     const { name, version, schema, render } = definition;
-    if (!/^[a-z][a-z0-9-]{0,31}$/.test(name) || this.#components.has(name)) throw Error('重复或无效的组件名: ' + name);
-    if (!Number.isInteger(version) || typeof schema?.validate !== 'function' || typeof render !== 'function') throw Error('组件契约无效');
-    const entry = Object.freeze({ defaults: Object.freeze({}), ...definition });
+    if (typeof name !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(name) || this.#components.has(name)) throw Error('重复或无效的组件名: ' + name);
+    if (!Number.isSafeInteger(version) || version < 1 || typeof schema?.validate !== 'function' || typeof render !== 'function') throw Error('组件契约无效');
+    const limits = Object.freeze({ ...LIMITS, ...definition.limits });
+    if (!Number.isSafeInteger(limits.blockBytes) || limits.blockBytes <= 0) throw Error('无效组件大小限制');
+    const entry = Object.freeze({
+      name,version,render,schema:Object.freeze({...schema}),limits,
+      defaults:Object.freeze({...definition.defaults}),error:typeof definition.error === 'string' ? definition.error : '组件输入无效',
+    });
     this.#components.set(name, entry);
     return () => { if (this.#components.get(name) === entry) this.#components.delete(name); };
   }
@@ -27,6 +32,7 @@ export class ComponentRegistry {
 }
 
 export const registry = new ComponentRegistry();
+export const registerComponent = definition => registry.register(definition);
 export function registerFence(name, render, schema = { kind: 'text', validate: () => true }, error = '组件输入无效') {
   return registry.register({ name, version: 1, schema, render, limits: LIMITS, error });
 }
