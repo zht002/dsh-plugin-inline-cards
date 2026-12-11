@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-inline-cards",
-  "version": "0.3.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Markdown fence UI for DeepSeek Harness: forms, media, charts, diagrams and developer tools",
   "type": "module",
